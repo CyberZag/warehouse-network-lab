@@ -1,0 +1,147 @@
+! LAB CONFIG ONLY. Not for a real network.
+! Fictional site: contoso.local. Addresses are private lab ranges.
+! Device: SW1, a Layer 2 switch. Packet Tracer model assumed: 2960-24TT.
+!   FastEthernet0/1-24 and GigabitEthernet0/1-2.
+!   A 2960 is dot1q only. Do not add "switchport trunk encapsulation dot1q".
+! No passwords in this file. Console login is open so the Packet Tracer
+!   or GNS3 console still works. SSH is limited to admin01 after you
+!   create a local user. Do not copy an open console onto a real switch.
+!
+! Before SSH will work, from privileged mode:
+!   configure terminal
+!   username admin01 privilege 15 secret <set this here, do not commit it>
+!   crypto key generate rsa modulus 2048
+!   end
+!   write memory
+
+hostname SW1
+no ip domain-lookup
+ip domain-name contoso.local
+service timestamps log datetime msec
+service timestamps debug datetime msec
+logging buffered 16384
+no ip http server
+no ip http secure-server
+ip ssh version 2
+
+spanning-tree mode rapid-pvst
+spanning-tree portfast default
+spanning-tree portfast bpduguard default
+
+vlan 10
+ name STAFF
+vlan 20
+ name GUEST
+vlan 30
+ name SERVERS
+vlan 40
+ name PRINTERS
+vlan 99
+ name MANAGEMENT
+vlan 999
+ name NATIVE-UNUSED
+
+interface Vlan1
+ no ip address
+ shutdown
+
+interface Vlan99
+ description Management address of SW1
+ ip address 10.10.99.2 255.255.255.0
+ no shutdown
+
+ip default-gateway 10.10.99.1
+
+interface GigabitEthernet0/1
+ description Trunk to R1 GigabitEthernet0/0
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,99,999
+ switchport nonegotiate
+ no shutdown
+
+interface GigabitEthernet0/2
+ description Unused. Leave shut.
+ shutdown
+
+interface FastEthernet0/1
+ description admin01 PC, VLAN 10
+ switchport mode access
+ switchport access vlan 10
+ no shutdown
+
+interface FastEthernet0/2
+ description user01 PC, VLAN 10
+ switchport mode access
+ switchport access vlan 10
+ no shutdown
+
+interface range FastEthernet0/3 - 8
+ description Spare staff ports, VLAN 10
+ switchport mode access
+ switchport access vlan 10
+ no shutdown
+
+interface FastEthernet0/9
+ description guest01 PC, VLAN 20
+ switchport mode access
+ switchport access vlan 20
+ no shutdown
+
+interface FastEthernet0/10
+ description dns01, VLAN 30
+ switchport mode access
+ switchport access vlan 30
+ no shutdown
+
+interface FastEthernet0/11
+ description file01, VLAN 30
+ switchport mode access
+ switchport access vlan 30
+ no shutdown
+
+interface FastEthernet0/12
+ description printer01, VLAN 40
+ switchport mode access
+ switchport access vlan 40
+ no shutdown
+
+interface FastEthernet0/13
+ description printer02, VLAN 40
+ switchport mode access
+ switchport access vlan 40
+ no shutdown
+
+interface range FastEthernet0/14 - 24
+ description Unused. Shut, and parked on the unused native VLAN.
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+
+! Port security is off in the base lab so the first build is not fighting
+! an err-disabled port. After a port works, you can add, on that port only:
+!   switchport port-security
+!   switchport port-security maximum 2
+!   switchport port-security violation restrict
+!   switchport port-security mac-address sticky
+! A violation puts the port in err-disabled. Recovery is:
+!   shutdown
+!   no shutdown
+! See the runbook section on a PC with no link.
+
+ip access-list standard MGMT-VTY
+ remark SSH only from admin01. Implicit deny hits everyone else.
+ permit host 10.10.10.10
+
+line con 0
+ no login
+ logging synchronous
+ exec-timeout 0 0
+
+line vty 0 15
+ access-class MGMT-VTY in
+ login local
+ transport input ssh
+ exec-timeout 15 0
+
+end

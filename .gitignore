@@ -1,0 +1,11 @@
+# Lab secrets. Do not commit passwords, VPN profiles, or private keys.
+*.ovpn
+*.p12
+*.pfx
+*.key
+secrets/
+
+# A casual run of the diagnostic scripts. Copy a report into a ticket
+# if you want to keep it. Reports can contain addresses from the PC
+# you ran the script on.
+reports/
