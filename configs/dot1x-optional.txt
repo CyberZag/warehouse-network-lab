@@ -1,0 +1,40 @@
+! LAB CONFIG ONLY. Not a production network.
+! Optional 802.1X for the warehouse lab. Do not paste this until the
+! base network works and a console session is already open.
+! "aaa new-model" changes login on the switch. A bad RADIUS server
+! will lock SSH if this is the only authentication method and the
+! console was also pointed at it. This file does not change the console.
+!
+! No RADIUS key in this file. Set it on the switch and do not commit it.
+! NPS is on dc01, 10.20.20.10, UDP 1812 and 1813.
+! The build guide has the NPS policy side.
+
+aaa new-model
+radius server NPS
+ address ipv4 10.20.20.10 auth-port 1812 acct-port 1813
+aaa group server radius NPS-GROUP
+ server name NPS
+aaa authentication dot1x default group NPS-GROUP
+aaa authorization network default group NPS-GROUP
+dot1x system-auth-control
+
+! Apply to ONE spare access port first, not to the uplink and not to
+! the port admin01 is using. Example, sw-office FastEthernet0/24,
+! after you have taken it out of the shut unused range:
+!
+! interface FastEthernet0/24
+!  switchport mode access
+!  switchport access vlan 30
+!  switchport voice vlan 90
+!  authentication port-control auto
+!  authentication host-mode multi-domain
+!  mab
+!  dot1x pae authenticator
+!  spanning-tree portfast
+!  no shutdown
+!
+! multi-domain is the phone-plus-PC case. A data-only port can use
+! multi-auth or a single host. Do not enable this on an AP trunk.
+!
+! Guest SSID WH-GUEST does not use this. WH-CORP and WH-SCAN can, on
+! the AP, pointing RADIUS at the same NPS. The AP PSK is also not in git.
