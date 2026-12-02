@@ -1,22 +1,24 @@
 Lab, not production.
 
-# Warehouse network lab
+# warehouse-network-lab
+
+https://github.com/CyberZag/warehouse-network-lab
 
 My lab for a small distribution warehouse: an office, a warehouse floor, loading docks, and a server room. The domain is `corp.contoso.local`. The edge is pfSense. A Layer 3 core routes between VLANs. Access switches sit in each area, with wireless for the handheld scanners and PoE for the cameras, phones, and APs.
 
-I use this as the network I build and operate in the lab, and as the write-up I would walk through for a security engineering seat: segmentation, why each firewall rule exists, switch hardening, the management plane, and logging. It is a lab. It is not a network I run for a company.
+It documents segmentation, the reason for each firewall rule, switch hardening, the management plane, and logging. It is a lab, not a network I run for a company.
 
-Session output goes in [design/verification.md](design/verification.md) and in the My results section of each sheet under [labs/](labs/). Those sections are for captures from the lab. I do not type command output or counts that did not come from a session.
+Verification and lab-sheet results contain captured output only.
 
 ## What this lab is
 
 Staff PCs and dock PCs share a VLAN. Scanners, corporate Wi-Fi, guest Wi-Fi, cameras, printers, phones, servers, and switch management do not. Guest Wi-Fi can reach the internet and nothing inside. Cameras can reach the recorder and NTP, and they cannot reach the internet. Scanners can reach the lab app and a label printer. The server VLAN is on the core only, so a floor switch cannot extend it. The DMZ, when I use it, hangs off the firewall rather than off the core.
 
-The directory is Active Directory on `dc01`: DNS and DHCP for the site, file shares on `file01`, and syslog on `log01`. 802.1X against NPS is written up and left out of the base paste, because turning it on badly locks the switches.
+The directory is Active Directory on `dc01` (`10.20.20.10`, VLAN 20): DNS and DHCP for the site, file shares on `file01`, and syslog on `log01`. The OU tree and tiered admin names match [windows-domain-helpdesk-lab](https://github.com/CyberZag/windows-domain-helpdesk-lab). 802.1X against NPS is written up and left out of the base paste, because turning it on badly locks the switches.
 
 ## Skills this lab is for
 
-Plain work, the kind a help-desk or network seat asks about, and the security angle I want to be able to explain.
+Operational skills this lab exercises:
 
 - Read an address and say which VLAN it is, and which switch port it should be on.
 - Hand out addresses from Windows DHCP, with the core only relaying, and keep a known address for a PC, a printer, or a camera.
@@ -103,13 +105,13 @@ One firewall, one core. I am not running CARP or a second core. 802.1X is design
 
 Packet Tracer or GNS3 for the switches, pfSense CE, a Windows Server evaluation for the domain, a syslog listener on `log01`, Wireshark, and a Windows and a Linux client for the diagnostic scripts. I write a version number down when I install it. I do not keep a version in this file that I have not checked.
 
-## How this write-up was organized
+## Authorship
 
-An AI assistant helped me organize this documentation. The design is the lab I use. Captures in the verification file and the lab sheets are pasted from sessions. I do not fill those sections with output that did not come from the gear.
+Documentation was drafted with AI-assisted tooling and is validated in my lab.
 
 ## Lab fault log
 
-When something breaks I record it here. An entry needs the command output from that session. I do not write an entry from memory of a lab I did not run.
+When something breaks I record it here. An entry needs the command output from that session.
 
 ### 1
 

@@ -32,4 +32,4 @@ Lab gear only. The address is the one in the design. The serial, the real MAC, a
 | cam-floor-1 | Camera | Floor | 70 | 10.20.70.11 | | sw-floor Fa0/11 | |
 | cam-dock-1 | Camera | Docks | 70 | 10.20.70.20 | | sw-dock Fa0/4 | |
 
-Domain: `corp.contoso.local`. Groups: `IT-Admins`, `Office-Users`, `Warehouse-Users`, `VPN-Users`. Service account: `svc-wms`. No passwords in this table.
+Domain: `corp.contoso.local`, same `OU=Corp` tree as [windows-domain-helpdesk-lab](https://github.com/CyberZag/windows-domain-helpdesk-lab). `dc01` is `10.20.20.10` on VLAN 20 and stays in the Domain Controllers container. Role groups `Role-Office`, `Role-Warehouse`, and `Role-VPN` are members of `Res-Share-Office-Modify`, `Res-Share-Warehouse-Modify`, and `Res-VPN-Access`. Scanner identity: `gmsa-wms$`. Admin accounts use the tier suffix (`.t0`, `.t1`, `.t2`). No passwords in this table.

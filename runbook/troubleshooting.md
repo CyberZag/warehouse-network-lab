@@ -114,7 +114,7 @@ One user or everyone. One port points at that cable. One VLAN points at that gat
 
 `ping -n 20` to the gateway. On this LAN I expect a few milliseconds and no loss. I do not publish a number from a session I have not run. Loss, or a long delay to the local gateway, is local. A clean gateway and a poor ping to `1.1.1.1` is not a reason to rebuild access ports.
 
-`show interfaces FastEthernet0/2` and `show interfaces status`. I want the speed and duplex to match the PC, usually a negotiated full duplex. Half duplex on one side and full on the other shows up as late collisions, CRC, and runts when the counters actually climb. If the lab image renegotiates and the counters stay at zero, that is the result. I do not type error counts I did not see.
+`show interfaces FastEthernet0/2` and `show interfaces status`. I want the speed and duplex to match the PC, usually a negotiated full duplex. Half duplex on one side and full on the other shows up as late collisions, CRC, and runts when the counters actually climb. If the lab image renegotiates and the counters stay at zero, that is the result.
 
 If everyone is slow: `show interfaces` on the uplink, `show processes cpu`, `show spanning-tree vlan 30`. A port stuck blocking, or err-disabled by BPDU guard, is the first place I look for a loop.
 

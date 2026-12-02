@@ -110,7 +110,7 @@ Output:
 
 ## Directory and files
 
-On a domain-joined client, a logon as `user01`, then access to `\\file01.corp.contoso.local\office`. An account that is not in `Office-Users` does not get that share.
+On a domain-joined client, a logon with a daily account in `Role-Office`, then access to `\\file01.corp.contoso.local\office`. An account that is not in `Res-Share-Office-Modify` does not get that share. `dc01` answers at `10.20.20.10`.
 
 ```text
 nltest /dsgetdc:corp.contoso.local

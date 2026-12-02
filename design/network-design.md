@@ -169,16 +169,28 @@ DHCP options are set per scope, not as a single server option, so the guest scop
 | 10.20.80.0 printers | 10.20.80.1 | 10.20.20.10 | corp.contoso.local | |
 | 10.20.90.0 voice | 10.20.90.1 | 10.20.20.10 | none | option 150: 10.20.20.14 |
 
-The directory layout I use:
+The directory is the same forest as [windows-domain-helpdesk-lab](https://github.com/CyberZag/windows-domain-helpdesk-lab). NetBIOS name `CORP`. DNS name `corp.contoso.local`. OUs sit under `OU=Corp`: `OU=Admin` (Tier0, Tier1, Tier2, each with Accounts and Groups), `OU=Service` (`OU=gMSA` and `OU=Users`), `OU=Groups` (`OU=Roles` and `OU=Resources`), and `OU=Sites` (`OU=TOR` and `OU=OTT`, each with Users, Computers, Servers, and Disabled). `dc01` stays in the Domain Controllers container. Its address is `10.20.20.10` on VLAN 20. It is not moved under a site OU.
 
-- OU `Lab/Users`, `Lab/Workstations`, `Lab/Servers`, `Lab/Service`
-- Groups `IT-Admins`, `Office-Users`, `Warehouse-Users`, `VPN-Users`
-- Accounts in the lab: `admin01`, `user01`, `dock01`, and `svc-wms` for the scanner application. Passwords are set on the server and are not in git.
+Daily accounts use the `i.surname` pattern and live in the site user OU. Admin accounts are a second account for the same person, with a tier suffix, under `OU=Admin`: `.t0`, `.t1`, and `.t2`. The daily account is not an admin account. Break-glass accounts use the `bg-` names from that lab. Passwords are set on the server and are not in git.
+
+`admin01`, `user01`, and `dock01` in the port map are computer names on VLAN 30. They are not the AD admin accounts.
+
+Groups follow AGDLP. People go in global role groups. Those groups are members of domain local resource groups. The resource group is what goes on the share or the VPN right. This lab adds:
+
+| Global role | Nested in | Right |
+| --- | --- | --- |
+| `Role-Office` | `Res-Share-Office-Modify` | Modify on `\\file01\office` |
+| `Role-Warehouse` | `Res-Share-Warehouse-Modify` | Modify on `\\file01\warehouse` |
+| `Role-VPN` | `Res-VPN-Access` | Who may have a VPN login |
+
+Role groups live in `OU=Roles,OU=Groups,OU=Corp`. Resource groups live in `OU=Resources,OU=Groups,OU=Corp`.
+
+The scanner application identity is the gMSA `gmsa-wms$`, in `OU=gMSA,OU=Service,OU=Corp`. `file01` is allowed to retrieve its password. `gmsa-wms$` is a member of `Role-Warehouse`, so the warehouse share right comes from `Res-Share-Warehouse-Modify`.
 
 Shares on `file01`:
 
-- `\\file01.corp.contoso.local\office` for `Office-Users`
-- `\\file01.corp.contoso.local\warehouse` for `Warehouse-Users` and `svc-wms`
+- `\\file01.corp.contoso.local\office` for `Res-Share-Office-Modify`
+- `\\file01.corp.contoso.local\warehouse` for `Res-Share-Warehouse-Modify`
 
 The scanner application in this lab is HTTPS on `file01` port 443. I am not running a separate warehouse-management product. The ACL allows scanners to that port and to DNS, and nothing else off their VLAN except label printing on port 9100.
 

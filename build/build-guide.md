@@ -45,7 +45,28 @@ If the channel is suspended, the physical ports and the port-channel disagree. T
 
 Windows Server evaluation. Static address `10.20.20.10/24`, gateway `10.20.20.1`, DNS `10.20.20.10`. Promote a new forest `corp.contoso.local`. NetBIOS name `CORP`. Install DHCP and authorize it in the domain. Set the server clock to UTC.
 
-Create the OUs and groups from the design (Lab/Users, Lab/Workstations, Lab/Servers, Lab/Service, and the four groups). Create `admin01`, `user01`, `dock01`, and `svc-wms`. Set the passwords on the server.
+Build the `OU=Corp` tree from [windows-domain-helpdesk-lab](https://github.com/CyberZag/windows-domain-helpdesk-lab). Leave `dc01` in the Domain Controllers container at `10.20.20.10` on VLAN 20. Admin accounts use the tier suffix (`.t0`, `.t1`, `.t2`) under `OU=Admin`, not a daily login named `admin01`. Then add the warehouse groups and nest each role into its resource group:
+
+```powershell
+New-ADGroup -Name Role-Office -GroupScope Global -GroupCategory Security -Path "OU=Roles,OU=Groups,OU=Corp,DC=corp,DC=contoso,DC=local"
+New-ADGroup -Name Role-Warehouse -GroupScope Global -GroupCategory Security -Path "OU=Roles,OU=Groups,OU=Corp,DC=corp,DC=contoso,DC=local"
+New-ADGroup -Name Role-VPN -GroupScope Global -GroupCategory Security -Path "OU=Roles,OU=Groups,OU=Corp,DC=corp,DC=contoso,DC=local"
+New-ADGroup -Name Res-Share-Office-Modify -GroupScope DomainLocal -GroupCategory Security -Path "OU=Resources,OU=Groups,OU=Corp,DC=corp,DC=contoso,DC=local"
+New-ADGroup -Name Res-Share-Warehouse-Modify -GroupScope DomainLocal -GroupCategory Security -Path "OU=Resources,OU=Groups,OU=Corp,DC=corp,DC=contoso,DC=local"
+New-ADGroup -Name Res-VPN-Access -GroupScope DomainLocal -GroupCategory Security -Path "OU=Resources,OU=Groups,OU=Corp,DC=corp,DC=contoso,DC=local"
+Add-ADGroupMember -Identity Res-Share-Office-Modify -Members Role-Office
+Add-ADGroupMember -Identity Res-Share-Warehouse-Modify -Members Role-Warehouse
+Add-ADGroupMember -Identity Res-VPN-Access -Members Role-VPN
+```
+
+The scanner application identity is a gMSA, not a user account. `file01` must already be domain-joined before the principals list will resolve.
+
+```powershell
+New-ADServiceAccount -Name gmsa-wms -DNSHostName gmsa-wms.corp.contoso.local -PrincipalsAllowedToRetrieveManagedPassword "file01$" -Path "OU=gMSA,OU=Service,OU=Corp,DC=corp,DC=contoso,DC=local"
+Add-ADGroupMember -Identity Role-Warehouse -Members "gmsa-wms$"
+```
+
+Set human passwords on the server. Do not write them down here. The KDS root key has to exist before `New-ADServiceAccount` succeeds. The Windows lab script documents that step.
 
 Scopes, one per client VLAN. Set options on the scope, not as server options, so the guest scope does not inherit the domain name.
 
@@ -75,8 +96,8 @@ Pass: a DHCP client on Fa0/2 gets an office address, gateway `10.20.30.1`, DNS `
 
 `file01` is `10.20.20.11/24`, gateway `10.20.20.1`, DNS `10.20.20.10`. Join it to the domain. Shares:
 
-- `C:\shares\office` shared as `office`, change access for `CORP\Office-Users`, full control for `CORP\IT-Admins`
-- `C:\shares\warehouse` shared as `warehouse`, change access for `CORP\Warehouse-Users` and `CORP\svc-wms`
+- `C:\shares\office` shared as `office`, Modify for `CORP\Res-Share-Office-Modify`
+- `C:\shares\warehouse` shared as `warehouse`, Modify for `CORP\Res-Share-Warehouse-Modify` (`Role-Warehouse`, which includes `gmsa-wms$`)
 
 Turn on File and Printer Sharing and ICMP in the Windows firewall on `file01` and `dc01`, or the routing test looks like an ACL problem when it is the host firewall.
 

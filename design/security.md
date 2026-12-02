@@ -2,7 +2,7 @@ Lab, not production. Fictional site. No passwords in this file.
 
 # Security of the warehouse lab
 
-This is the security view of the same network as [network-design.md](network-design.md). I wrote it so I can explain the controls the way a security engineering seat would ask: what the control is, what it stops, what it does not stop, and where the log goes.
+For each control, this page states what it is, what it stops, what it does not stop, and where its log goes. The network itself is [network-design.md](network-design.md).
 
 I am not claiming a production deployment or a measured detection rate. There are no alert counts here.
 
@@ -91,7 +91,7 @@ pfSense management stays on the LAN side. The WAN rule set does not pass 443 to 
 | Windows servers | Security and System | Failed logons, new accounts, DHCP server events, the directory |
 | APs | Association and admin logs, if the AP can syslog to `log01` | A scanner SSID full of unknown clients |
 
-The SIEM in this lab is whatever reads that collector. That can be the syslog files themselves, or a lab SIEM such as Wazuh fed from the same host. I do not depend on a vendor SOC, and I do not invent dashboards I have not exported.
+The SIEM in this lab is whatever reads that collector. That can be the syslog files themselves, or a lab SIEM such as Wazuh fed from the same host.
 
 Questions I actually ask the logs, after a change or a lab fault:
 
@@ -101,7 +101,7 @@ Questions I actually ask the logs, after a change or a lab fault:
 - Did OpenVPN fail on the password, or did it never see UDP 1194?
 - Did a Windows logon failure show up for `user01` at the same time the PC lost its address? If yes, it may be the account, not the VLAN.
 
-A capture of any of those lines goes in the verification file or the lab sheet. I do not type a sample log line and call it the lab.
+A capture of any of those lines goes in the verification file or the lab sheet.
 
 ## Threat model
 
