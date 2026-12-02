@@ -1,0 +1,442 @@
+! LAB CONFIG ONLY. Not a production network.
+! Fictional site: corp.contoso.local. Private lab addresses. No passwords.
+!
+! Device: core01. Layer 3 core for the warehouse lab.
+! Interface names are GigabitEthernet1/0/x (a 3650-style or GNS3 image).
+! Packet Tracer 3560 only has Gi0/1, Gi0/2, and FastEthernet0/1-24.
+! Use the mapping in build/build-guide.md. Do not change addresses or VLANs
+! just because the interface name changed.
+!
+! Set the local account from the console. Do not commit the secret.
+!   configure terminal
+!   username admin01 privilege 15 secret <set on the device>
+!   crypto key generate rsa modulus 2048
+!   ip ssh version 2
+!   end
+!   write memory
+! If "ip ssh version 2" fails before the key exists, generate the key, then set it.
+!
+! This file routes between VLANs and relays DHCP to dc01 (10.20.20.10).
+! It is not a second DHCP server. Do not add "ip dhcp pool" here.
+
+hostname core01
+no ip domain-lookup
+ip domain-name corp.contoso.local
+service timestamps log datetime msec
+service timestamps debug datetime msec
+clock timezone UTC 0
+logging buffered 16384
+logging trap informational
+logging source-interface Vlan10
+logging host 10.20.20.12
+no ip http server
+no ip http secure-server
+no ip source-route
+ip ssh time-out 60
+ip ssh authentication-retries 3
+ntp server 10.20.20.10
+lldp run
+ip routing
+
+banner motd ^
+Lab only. corp.contoso.local warehouse lab. Not a production network.
+^
+
+spanning-tree mode rapid-pvst
+spanning-tree vlan 10,20,30,40,50,60,70,80,90 priority 4096
+spanning-tree portfast default
+spanning-tree portfast bpduguard default
+
+vlan 10
+ name MGMT
+vlan 20
+ name SERVERS
+vlan 30
+ name OFFICE
+vlan 40
+ name SCANNERS
+vlan 50
+ name CORP-WIFI
+vlan 60
+ name GUEST
+vlan 70
+ name CCTV
+vlan 80
+ name PRINTERS
+vlan 90
+ name VOIP
+vlan 999
+ name NATIVE-UNUSED
+
+! --- ACLs ---
+! Inbound on the SVI. They see traffic FROM that VLAN.
+! Same-VLAN traffic never hits these lists.
+! IOS ACLs are not stateful. Return traffic is permitted on the source VLAN.
+! "log" is on the denies I test in the lab. informational syslog is required
+! or those messages never leave the box.
+
+ip access-list extended OFFICE-IN
+ remark Wired staff and dock PCs.
+ permit udp any any eq bootps
+ permit udp any any eq bootpc
+ permit icmp any host 10.20.30.1
+ remark admin01 may manage the network. Nobody else on this VLAN may.
+ permit ip host 10.20.30.10 10.20.10.0 0.0.0.255
+ deny ip any 10.20.10.0 0.0.0.255
+ remark DC needs more than 53 and 445. Kerberos, LDAP, and RPC are dynamic.
+ remark Permitting the host is honest. A short port list would break logons.
+ remark admin01 may also reach log01, nvr01, and pbx01. Other PCs may not.
+ permit ip host 10.20.30.10 10.20.20.0 0.0.0.255
+ permit ip any host 10.20.20.10
+ permit ip any host 10.20.20.11
+ permit tcp any 10.20.80.0 0.0.0.255 eq 9100
+ permit tcp any 10.20.80.0 0.0.0.255 eq 515
+ permit tcp any 10.20.80.0 0.0.0.255 eq 631
+ permit icmp any 10.20.80.0 0.0.0.255
+ permit tcp any host 10.20.100.10 eq 443
+ deny ip any 10.20.40.0 0.0.0.255
+ deny ip any 10.20.50.0 0.0.0.255
+ deny ip any 10.20.60.0 0.0.0.255 log
+ deny ip any 10.20.70.0 0.0.0.255 log
+ deny ip any 10.20.90.0 0.0.0.255
+ deny ip any 10.0.0.0 0.255.255.255
+ deny ip any 172.16.0.0 0.15.255.255
+ deny ip any 192.168.0.0 0.0.255.255
+ permit ip any any
+
+ip access-list extended WIFI-IN
+ remark Corporate SSID. Same servers and printers as the office.
+ remark Not the office subnet, and not the management subnet.
+ permit udp any any eq bootps
+ permit udp any any eq bootpc
+ permit icmp any host 10.20.50.1
+ deny ip any 10.20.10.0 0.0.0.255
+ permit ip any host 10.20.20.10
+ permit ip any host 10.20.20.11
+ permit tcp any 10.20.80.0 0.0.0.255 eq 9100
+ permit tcp any 10.20.80.0 0.0.0.255 eq 515
+ permit tcp any 10.20.80.0 0.0.0.255 eq 631
+ permit icmp any 10.20.80.0 0.0.0.255
+ permit tcp any host 10.20.100.10 eq 443
+ deny ip any 10.20.30.0 0.0.0.255
+ deny ip any 10.20.40.0 0.0.0.255
+ deny ip any 10.20.60.0 0.0.0.255 log
+ deny ip any 10.20.70.0 0.0.0.255 log
+ deny ip any 10.20.90.0 0.0.0.255
+ deny ip any 10.0.0.0 0.255.255.255
+ deny ip any 172.16.0.0 0.15.255.255
+ deny ip any 192.168.0.0 0.0.255.255
+ permit ip any any
+
+ip access-list extended SCANNERS-IN
+ remark DNS, the lab app on file01:443, label printers. No internet.
+ permit udp any any eq bootps
+ permit udp any any eq bootpc
+ permit icmp any host 10.20.40.1
+ permit udp any host 10.20.20.10 eq 53
+ permit tcp any host 10.20.20.10 eq 53
+ permit tcp any host 10.20.20.11 eq 443
+ permit tcp any 10.20.80.0 0.0.0.255 eq 9100
+ deny ip any any log
+
+ip access-list extended GUEST-IN
+ remark DHCP, ping own gateway, internet. No RFC1918.
+ permit udp any any eq bootps
+ permit udp any any eq bootpc
+ permit icmp any host 10.20.60.1
+ deny ip any 10.0.0.0 0.255.255.255 log
+ deny ip any 172.16.0.0 0.15.255.255 log
+ deny ip any 192.168.0.0 0.0.255.255 log
+ permit ip any any
+
+ip access-list extended CCTV-IN
+ remark NVR and NTP only.
+ permit udp any any eq bootps
+ permit udp any any eq bootpc
+ permit icmp any host 10.20.70.1
+ permit ip any host 10.20.20.13
+ permit udp any host 10.20.20.10 eq 123
+ deny ip any any log
+
+ip access-list extended PRINTERS-IN
+ remark Stateless return path to staff, scanners, and corp Wi-Fi.
+ permit udp any any eq bootps
+ permit udp any any eq bootpc
+ permit icmp any host 10.20.80.1
+ permit ip any 10.20.30.0 0.0.0.255
+ permit ip any 10.20.40.0 0.0.0.255
+ permit ip any 10.20.50.0 0.0.0.255
+ deny ip any any log
+
+ip access-list extended VOIP-IN
+ remark Phones talk to the PBX and to NTP. No internet.
+ permit udp any any eq bootps
+ permit udp any any eq bootpc
+ permit icmp any host 10.20.90.1
+ permit ip any host 10.20.20.14
+ permit udp any host 10.20.20.10 eq 123
+ deny ip any any log
+
+ip access-list extended SERVER-IN
+ remark Servers may answer clients and may patch. Not guest, cameras
+ remark (except the NVR), management, or the DMZ.
+ deny ip any 10.20.60.0 0.0.0.255
+ permit ip host 10.20.20.13 10.20.70.0 0.0.0.255
+ deny ip any 10.20.70.0 0.0.0.255
+ deny ip any 10.20.10.0 0.0.0.255
+ deny ip any 10.20.100.0 0.0.0.255
+ permit ip any 10.20.30.0 0.0.0.255
+ permit ip any 10.20.40.0 0.0.0.255
+ permit ip any 10.20.50.0 0.0.0.255
+ permit ip any 10.20.80.0 0.0.0.255
+ permit ip any 10.20.90.0 0.0.0.255
+ permit ip any any
+
+ip access-list extended MGMT-IN
+ remark Switches and APs. Syslog, NTP, DNS, RADIUS, reply to admin01.
+ permit udp 10.20.10.0 0.0.0.255 host 10.20.20.12 eq 514
+ permit udp 10.20.10.0 0.0.0.255 host 10.20.20.10 eq 123
+ permit udp 10.20.10.0 0.0.0.255 host 10.20.20.10 eq 53
+ permit tcp 10.20.10.0 0.0.0.255 host 10.20.20.10 eq 53
+ permit udp 10.20.10.0 0.0.0.255 host 10.20.20.10 eq 1812
+ permit udp 10.20.10.0 0.0.0.255 host 10.20.20.10 eq 1813
+ permit ip 10.20.10.0 0.0.0.255 host 10.20.30.10
+ permit icmp 10.20.10.0 0.0.0.255 host 10.20.10.1
+ deny ip any any log
+
+ip access-list standard MGMT-VTY
+ remark SSH only from admin01.
+ permit host 10.20.30.10
+
+! --- Gateways ---
+! VLAN 100 is not here. The DMZ gateway is fw01.
+
+interface Vlan1
+ no ip address
+ shutdown
+
+interface Vlan10
+ description Management gateway. This switch is reached here.
+ ip address 10.20.10.1 255.255.255.0
+ ip access-group MGMT-IN in
+ no shutdown
+
+interface Vlan20
+ description Servers
+ ip address 10.20.20.1 255.255.255.0
+ ip access-group SERVER-IN in
+ no shutdown
+
+interface Vlan30
+ description Office and dock PCs
+ ip address 10.20.30.1 255.255.255.0
+ ip helper-address 10.20.20.10
+ ip access-group OFFICE-IN in
+ no shutdown
+
+interface Vlan40
+ description Scanners
+ ip address 10.20.40.1 255.255.255.0
+ ip helper-address 10.20.20.10
+ ip access-group SCANNERS-IN in
+ no shutdown
+
+interface Vlan50
+ description Corporate Wi-Fi
+ ip address 10.20.50.1 255.255.255.0
+ ip helper-address 10.20.20.10
+ ip access-group WIFI-IN in
+ no shutdown
+
+interface Vlan60
+ description Guest Wi-Fi
+ ip address 10.20.60.1 255.255.255.0
+ ip helper-address 10.20.20.10
+ ip access-group GUEST-IN in
+ no shutdown
+
+interface Vlan70
+ description Cameras
+ ip address 10.20.70.1 255.255.255.0
+ ip helper-address 10.20.20.10
+ ip access-group CCTV-IN in
+ no shutdown
+
+interface Vlan80
+ description Printers and label printers
+ ip address 10.20.80.1 255.255.255.0
+ ip helper-address 10.20.20.10
+ ip access-group PRINTERS-IN in
+ no shutdown
+
+interface Vlan90
+ description Phones
+ ip address 10.20.90.1 255.255.255.0
+ ip helper-address 10.20.20.10
+ ip access-group VOIP-IN in
+ no shutdown
+
+! --- Transit to the firewall. Routed, not a trunk. ---
+
+interface GigabitEthernet1/0/1
+ description Transit to fw01 10.20.1.1
+ no switchport
+ ip address 10.20.1.2 255.255.255.252
+ no shutdown
+
+! --- Uplinks. VLAN 20 is intentionally not allowed. ---
+
+interface Port-channel1
+ description Trunk channel to sw-office
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ spanning-tree guard root
+ no shutdown
+
+interface Port-channel2
+ description Trunk channel to sw-floor
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ spanning-tree guard root
+ no shutdown
+
+interface Port-channel3
+ description Trunk channel to sw-dock
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ spanning-tree guard root
+ no shutdown
+
+interface GigabitEthernet1/0/2
+ description sw-office uplink 1
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ channel-group 1 mode active
+ no shutdown
+
+interface GigabitEthernet1/0/3
+ description sw-office uplink 2
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ channel-group 1 mode active
+ no shutdown
+
+interface GigabitEthernet1/0/4
+ description sw-floor uplink 1
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ channel-group 2 mode active
+ no shutdown
+
+interface GigabitEthernet1/0/5
+ description sw-floor uplink 2
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ channel-group 2 mode active
+ no shutdown
+
+interface GigabitEthernet1/0/6
+ description sw-dock uplink 1
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ channel-group 3 mode active
+ no shutdown
+
+interface GigabitEthernet1/0/7
+ description sw-dock uplink 2
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999
+ switchport nonegotiate
+ channel-group 3 mode active
+ no shutdown
+
+! --- Servers. Access VLAN 20. Not on the access-switch trunks. ---
+
+interface GigabitEthernet1/0/8
+ description dc01
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+ ip dhcp snooping trust
+ ip arp inspection trust
+ no shutdown
+
+interface GigabitEthernet1/0/9
+ description file01
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+ no shutdown
+
+interface GigabitEthernet1/0/10
+ description log01
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+ no shutdown
+
+interface GigabitEthernet1/0/11
+ description nvr01
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+ no shutdown
+
+interface GigabitEthernet1/0/12
+ description pbx01 optional. Shut if the PBX VM is not running.
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+ shutdown
+
+interface range GigabitEthernet1/0/13 - 24
+ description Unused. Shut.
+ shutdown
+
+! Snooping and DAI on client VLANs only.
+! Option 82 is off so Windows DHCP and the two layers of snooping agree.
+! Downlinks stay untrusted. dc01 is the only trusted server port.
+! Do not enable DAI on VLAN 10 or 20. Those hosts are static.
+!
+! A static camera with no DHCP binding will fail DAI. Use a reservation,
+! or add an ARP ACL like this and do not commit a copied MAC you have not seen:
+!   arp access-list STATIC-CAM
+!    permit ip host 10.20.70.10 mac host 0200.0000.0070
+!   ip arp inspection filter STATIC-CAM vlan 70
+
+no ip dhcp snooping information option
+ip dhcp snooping vlan 30,40,50,60,70,80,90
+ip dhcp snooping
+ip arp inspection vlan 30,40,50,60,70,80,90
+
+ip route 0.0.0.0 0.0.0.0 10.20.1.1
+
+line con 0
+ no login
+ logging synchronous
+ exec-timeout 0 0
+
+line vty 0 4
+ access-class MGMT-VTY in
+ login local
+ transport input ssh
+ exec-timeout 15 0
+
+end

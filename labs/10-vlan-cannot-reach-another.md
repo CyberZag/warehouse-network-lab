@@ -1,77 +1,37 @@
 Lab, not production.
 
-# Lab 10. One VLAN cannot reach another
+# Lab 10. Office cannot reach the file server
 
-Tool: Packet Tracer or GNS3. user01 can ping 10.10.10.1 and can ping 10.10.30.10. This sheet is a different cause from lab 06. The PC stays in the right VLAN. The trunk loses the server VLAN.
+Runbook section 8. Different cause from lab 06. user01 stays in VLAN 30 and keeps a working gateway.
 
-Runbook: [One VLAN cannot reach another](../runbook/troubleshooting.md#8-one-vlan-cannot-reach-another).
-
-## Save first
+On core01, insert a deny in front of `OFFICE-IN`. Sequence 1 is before the DHCP permits, which is fine for this test because the PC already has a lease.
 
 ```text
-show interfaces trunk
-write memory
+ip access-list extended OFFICE-IN
+ 1 deny ip any host 10.20.20.11 log
 ```
 
-## Break it
+From user01: ping `10.20.30.1` (works), ping `10.20.20.1` (the server gateway should still work), ping `10.20.20.11` (fails). `show access-lists OFFICE-IN` should show a match on sequence 1. If the counter stays at zero, the packet is not hitting this list. Write that instead of forcing the story.
 
-On SW1, set the allowed list without VLAN 30.
+Remove it:
 
 ```text
-configure terminal
-interface GigabitEthernet0/1
- switchport trunk allowed vlan 10,20,40,99,999
- end
+ip access-list extended OFFICE-IN
+ no 1
 ```
 
-`switchport trunk allowed vlan remove 30` is the same change when the image accepts `remove`.
-
-From user01:
-
-```text
-ping 10.10.10.1
-ping 10.10.30.1
-ping 10.10.30.10
-```
-
-On R1, while the pings are failing:
-
-```text
-show access-lists STAFF-IN
-```
-
-## What you should see
-
-Ping of 10.10.10.1 should still work. Ping of 10.10.30.1 and of 10.10.30.10 should fail. `ipconfig` should still show a 10.10.10.x address. The staff ACL deny counters should not be the lines that climb, because the packets toward VLAN 30 are allowed by STAFF-IN and then have no trunk path. `show interfaces trunk` should show VLAN 30 missing.
-
-If a deny counter does climb, write the line. Do not ignore it to match this paragraph.
-
-## Fix it
-
-```text
-configure terminal
-interface GigabitEthernet0/1
- switchport trunk allowed vlan 10,20,30,40,99,999
- end
-write memory
-```
-
-Repeat the three pings. All three should work. dns01's own gateway must still be 10.10.30.1. If the router answers and dns01 does not, the server address is a second fault. Fix that separately and say so.
+Ping `10.20.20.11` again.
 
 ## My results
 
-Date I did this:
+Date (UTC):
 
-What I changed to break it:
+What I changed:
 
-Commands I ran, in order:
+Commands and output:
 
-Output I actually got:
+Cause, in one sentence:
 
-Root cause, in one sentence:
+What I put back:
 
-What I changed to fix it:
-
-Verification command and output:
-
-What I would paste into the ticket:
+Verification:

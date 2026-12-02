@@ -1,74 +1,41 @@
 Lab, not production.
 
-# Lab 07. Slow network
+# Lab 07. Slow port
 
-Tool: Packet Tracer or GNS3. user01 is on FastEthernet0/2 and can ping 10.10.10.1.
+Runbook section 5.
 
-Runbook: [The network is slow](../runbook/troubleshooting.md#5-the-network-is-slow).
-
-## Save first
+Record `show interfaces FastEthernet0/2` speed and duplex before the change.
 
 ```text
-show interfaces FastEthernet0/2
-write memory
-```
-
-Copy the duplex and speed line into My results before you change it.
-
-## Break it
-
-On SW1:
-
-```text
-configure terminal
 interface FastEthernet0/2
  speed 10
  duplex half
- end
 ```
 
-From user01, ping the gateway 20 times. Then on SW1:
+Ping the gateway 20 times from user01. Read the status line and the error counters.
+
+Packet Tracer may renegotiate or may not count late collisions. If the counters stay at zero, write that. Do not invent CRC numbers.
 
 ```text
-show interfaces status
-show interfaces FastEthernet0/2
-```
-
-## What you should see
-
-The status line for Fa0/2 should no longer show a negotiated full duplex at 100 Mbps. Read the duplex, the speed, and the error counters (CRC, input errors, collisions, late collisions).
-
-Packet Tracer often does not build a real duplex mismatch, because the PC side may follow the switch or may not count late collisions. If the counters stay at zero, write that. A result of "the port is 10/half and the counters did not climb" is valid. Do not type error numbers you did not see.
-
-## Fix it
-
-```text
-configure terminal
 interface FastEthernet0/2
  speed auto
  duplex auto
- end
-write memory
 ```
 
-Ping the gateway 20 times again. Record the duplex line after the port recovers. It can take a few seconds to renegotiate.
+Ping 20 times again after the port comes back.
 
 ## My results
 
-Date I did this:
+Date (UTC):
 
-Duplex and speed before I broke it:
+Speed and duplex before:
 
-What I changed to break it:
+What I changed:
 
-Commands I ran, in order:
+Commands and output:
 
-Output I actually got:
+Cause, in one sentence:
 
-Root cause, in one sentence:
+What I put back:
 
-What I changed to fix it:
-
-Verification command and output:
-
-What I would paste into the ticket:
+Verification:

@@ -2,74 +2,34 @@ Lab, not production.
 
 # Lab 05. DNS is not resolving
 
-Tool: Packet Tracer or GNS3. user01 can ping 10.10.30.10 and can resolve printer01.contoso.local before you start.
+Runbook section 3. One of the five injected faults.
 
-Runbook: [DNS is not resolving](../runbook/troubleshooting.md#3-dns-is-not-resolving).
+Before the change, `nslookup file01.corp.contoso.local 10.20.20.10` from user01 should already work. Paste that working lookup into My results so the sheet has a before.
 
-This is one of the five faults to document: DNS server missing.
+On the office scope, set the DNS server to `10.20.20.99`, which has no DNS service:
 
-## Save first
-
-On user01, paste a working `nslookup printer01.contoso.local` into My results so you have a before. Save the simulator file.
-
-## Break it
-
-Point the staff pools at an address with no DNS server. Change the reservation pool as well as the network pool. The reservation does not inherit options.
-
-On R1:
-
-```text
-configure terminal
-ip dhcp pool STAFF
- dns-server 10.10.30.99
-ip dhcp pool STAFF-USER01
- dns-server 10.10.30.99
-end
+```powershell
+Set-DhcpServerv4OptionValue -ScopeId 10.20.30.0 -DnsServer 10.20.20.99
 ```
 
-On user01, `ipconfig /release` and `ipconfig /renew`, then:
+Renew user01. Ping `10.20.20.10` should still work. A lookup that does not name a server will follow the PC's DNS setting and time out. The same lookup forced to `10.20.20.10` should still return `10.20.20.11`, because the record was not deleted.
 
-```text
-ping 10.10.30.10
-nslookup printer01.contoso.local
-nslookup printer01.contoso.local 10.10.30.10
-```
+Put the scope DNS back to `10.20.20.10`. Renew. Repeat both lookups.
 
-## What you should see
-
-The ping of dns01 by IP should still work. The plain nslookup should time out or query 10.10.30.99. The lookup forced to 10.10.30.10 should still return 10.10.40.10, because you did not delete the record. That difference is the point. `ipconfig /all` should show DNS server 10.10.30.99.
-
-Optional second pass, only if the first one is written up: put the pool back, delete the printer01 A record on dns01, and run the lookup again. You should get a name error from a server that answered, which is a different message from the timeout. Put the record back when you are done.
-
-## Fix it
-
-```text
-configure terminal
-ip dhcp pool STAFF
- dns-server 10.10.30.10
-ip dhcp pool STAFF-USER01
- dns-server 10.10.30.10
-end
-```
-
-Renew on user01. Repeat both nslookup commands. Also fix STAFF-ADMIN01 if you use that PC and it still shows the bad server.
+If the reservation has its own DNS option, change that too, or the scope change will not show up on user01.
 
 ## My results
 
-Date I did this:
+Date (UTC):
 
-Lookup before I broke it:
+Lookup before the change:
 
-What I changed to break it:
+What I changed:
 
-Commands I ran, in order:
+Commands and output:
 
-Output I actually got:
+Cause, in one sentence:
 
-Root cause, in one sentence:
+What I put back:
 
-What I changed to fix it:
-
-Verification command and output:
-
-What I would paste into the ticket:
+Verification:

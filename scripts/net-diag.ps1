@@ -15,7 +15,7 @@
 
 .PARAMETER DnsName
     Name to resolve. The default is example.com, a documentation name, so
-    the script works before contoso.local exists.
+    the script works before corp.contoso.local exists.
 
 .PARAMETER TraceTarget
     Traceroute target. Defaults to DnsName when omitted.
@@ -28,7 +28,7 @@
     .\net-diag.ps1
 
 .EXAMPLE
-    .\net-diag.ps1 -DnsName dns01.contoso.local -OutputDirectory C:\lab\reports
+    .\net-diag.ps1 -DnsName dc01.corp.contoso.local -OutputDirectory C:\lab\reports
 
 .NOTES
     Lab, not production. Read-only.
@@ -133,7 +133,7 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $reportPath = Join-Path -Path $resolvedDirectory -ChildPath ('net-diag-' + $stamp + '.txt')
 
 try {
-    Add-ReportText -Text 'Small-office network lab diagnostic report' -Path $reportPath
+    Add-ReportText -Text 'Warehouse network lab diagnostic report' -Path $reportPath
     Add-ReportText -Text 'Lab, not production. Read-only. IPv4 lab checks.' -Path $reportPath
     Add-ReportText -Text ('Started: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss K')) -Path $reportPath
     Add-ReportText -Text ('Computer: ' + $env:COMPUTERNAME) -Path $reportPath

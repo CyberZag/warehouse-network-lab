@@ -13,7 +13,7 @@ Two read-only scripts collect the same four checks into a timestamped text file:
 
 Exit code 0 means the report file was written. It does not mean the network is healthy. Read the report. A failed ping is recorded there on purpose.
 
-The default lookup name is `example.com`, which is a documentation name, so the script works before `contoso.local` exists. When the lab DNS server is up, pass `dns01.contoso.local`.
+The default lookup name is `example.com`, which is a documentation name, so the script works before `corp.contoso.local` exists. When the lab DNS server is up, pass `dc01.corp.contoso.local`.
 
 Reports are written to a `reports/` directory under the current directory. That directory is listed in `.gitignore` because a report contains addresses from the machine you ran it on. Copy a report into a ticket, or into a lab sheet, when you want to keep it.
 
@@ -28,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\net-diag.ps1
 Look up a lab name, and choose the folder:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\net-diag.ps1 -DnsName dns01.contoso.local -OutputDirectory .\reports
+powershell -ExecutionPolicy Bypass -File .\scripts\net-diag.ps1 -DnsName dc01.corp.contoso.local -OutputDirectory .\reports
 ```
 
 If you would rather allow local scripts for your user instead of bypassing the policy once:
@@ -45,7 +45,7 @@ The script uses `ipconfig.exe`, `ping.exe`, `nslookup.exe`, and `tracert.exe`, p
 ```bash
 chmod +x scripts/net-diag.sh
 ./scripts/net-diag.sh
-./scripts/net-diag.sh -n dns01.contoso.local -o reports
+./scripts/net-diag.sh -n dc01.corp.contoso.local -o reports
 ```
 
 Help:

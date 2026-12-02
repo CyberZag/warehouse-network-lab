@@ -2,69 +2,31 @@ Lab, not production.
 
 # Lab 09. Printer unreachable
 
-Tool: Packet Tracer or GNS3. printer01 is on FastEthernet0/12 at 10.10.40.10, and user01 can ping that address.
+Runbook section 7. user01 can ping `10.20.80.10` before you start.
 
-Runbook: [Printer is unreachable](../runbook/troubleshooting.md#7-printer-is-unreachable).
-
-## Save first
+On sw-office Fa0/7, move printer01 into VLAN 30. Leave the printer address at `10.20.80.10`.
 
 ```text
-show running-config interface FastEthernet0/12
-write memory
+interface FastEthernet0/7
+ switchport access vlan 30
 ```
 
-## Break it
+From user01, ping `10.20.80.10` and look up `printer01.corp.contoso.local` against `10.20.20.10`. The name should still be right if DNS was not touched. The ping should fail. The MAC should show in VLAN 30.
 
-On SW1, move the printer into the staff VLAN. Leave the printer's address at 10.10.40.10.
+A guest that cannot print is not this fault.
 
-```text
-configure terminal
-interface FastEthernet0/12
- switchport access vlan 10
- end
-```
-
-From user01:
-
-```text
-ping 10.10.40.10
-nslookup printer01.contoso.local 10.10.30.10
-```
-
-## What you should see
-
-The name still returns 10.10.40.10 if you did not touch DNS. The ping should fail. The printer is on VLAN 10 with an address that belongs on VLAN 40, so staff send the ping to the router, and the printer is not on that subnet anymore.
-
-`show vlan brief` should show Fa0/12 in VLAN 10. `show mac address-table interface FastEthernet0/12` should show the printer MAC in VLAN 10.
-
-A guest that cannot ping the printer is not this fault. Guest isolation already blocks that. Use a staff PC for the test.
-
-## Fix it
-
-```text
-configure terminal
-interface FastEthernet0/12
- switchport access vlan 40
- end
-write memory
-```
-
-Confirm the printer is still 10.10.40.10 with gateway 10.10.40.1. Ping it from user01.
+Put Fa0/7 back to VLAN 80. Confirm the printer address and ping it from user01.
 
 ## My results
 
-Date I did this:
+Date (UTC):
 
-What I changed to break it:
+What I changed:
 
-Commands I ran, in order:
+Commands and output:
 
-Output I actually got:
+Cause, in one sentence:
 
-Root cause, in one sentence:
+What I put back:
 
-What I changed to fix it:
-
-Verification command and output:
-
-What I would paste into the ticket:
+Verification:

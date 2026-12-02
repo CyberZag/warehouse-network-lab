@@ -2,24 +2,26 @@ Lab, not production.
 
 # Exercises
 
-Each sheet breaks one thing in a lab you have already built, then points at the runbook. Do them after the matching build works: Packet Tracer or GNS3 for sheets 01 to 07, 09, and 10, and pfSense for sheet 08. Sheet 11 does not break anything. It is the DHCP capture.
+Each sheet breaks one thing, or captures one thing, in the warehouse lab. Save the running configs first (`write memory`, and the Packet Tracer file). If a sheet goes wrong, put the listed undo back before the next sheet.
 
-Save the working configs before each sheet. On a Cisco device that is `write memory`, and in Packet Tracer use Save as well. If you get lost, reload that copy. Do not start the next sheet on top of a break you have not undone.
+My results stays empty in git until the session that filled it. Do not copy this README into that section.
 
-My results on every sheet is empty on purpose. Write what you saw. Do not copy the command examples from the runbook into that section. Those examples are not your results.
-
-| Sheet | What you break | Runbook section |
+| Sheet | What changes | Runbook |
 | --- | --- | --- |
-| [01](01-no-ip-address.md) | Staff VLAN removed from the trunk | No IP address or a 169.254 address |
-| [02](02-wrong-gateway.md) | user01 gateway set to the wrong address | Cannot reach the internet |
-| [03](03-dhcp-pool-exhausted.md) | Staff pool left with no free dynamic address | No IP address or a 169.254 address |
-| [04](04-duplicate-ip.md) | A second PC set to user01's address | Duplicate IP address |
-| [05](05-dns-not-resolving.md) | Staff DNS pointed at an address with no DNS | DNS is not resolving |
-| [06](06-wrong-vlan.md) | user01's port moved to the guest VLAN | One VLAN cannot reach another |
-| [07](07-slow-network.md) | user01's port forced to 10 Mbps half duplex | The network is slow |
-| [08](08-vpn-will-not-connect.md) | OpenVPN port or WAN rule | VPN will not connect |
-| [09](09-printer-unreachable.md) | Printer port moved to the staff VLAN | Printer is unreachable |
-| [10](10-vlan-cannot-reach-another.md) | Servers VLAN removed from the trunk | One VLAN cannot reach another |
-| [11](11-dhcp-handshake.md) | Nothing. Capture Discover, Offer, Request, Ack | No IP address or a 169.254 address |
+| [01](01-no-ip-address.md) | VLAN 30 removed from the office trunk | No IP address |
+| [02](02-wrong-gateway.md) | user01 gateway set wrong | No internet |
+| [03](03-dhcp-pool-exhausted.md) | Office scope has no free address | No IP address |
+| [04](04-duplicate-ip.md) | Second PC set to user01's address | Duplicate IP |
+| [05](05-dns-not-resolving.md) | Office DNS pointed at an empty address | DNS |
+| [06](06-wrong-vlan.md) | user01 moved to the guest VLAN | VLAN to VLAN |
+| [07](07-slow-network.md) | user01's port forced to 10/half | Slow |
+| [08](08-vpn-will-not-connect.md) | VPN port or WAN rule | VPN |
+| [09](09-printer-unreachable.md) | Printer port moved to VLAN 30 | Printer |
+| [10](10-vlan-cannot-reach-another.md) | A deny in front of file01 | VLAN to VLAN |
+| [11](11-dhcp-handshake.md) | Nothing broken. Capture DORA | No IP address |
+| [12](12-scanner-cannot-reach-app.md) | Scanner on the guest SSID | Scanner |
+| [13](13-camera-isolation.md) | Camera ACL opened, then closed | Camera |
+| [14](14-rogue-dhcp.md) | A second DHCP server on an access port | No IP address |
+| [15](15-ssh-management.md) | SSH from the wrong PC | Cannot SSH |
 
-Sheets 02, 03, 04, 05, and 06 are the five faults from the build plan: wrong gateway, DHCP pool exhausted, duplicate IP, DNS server missing, and wrong VLAN on a port. Sheet 01 is the other way a PC ends up with no address.
+Sheets 02, 03, 04, 05, and 06 are the five injected faults: wrong gateway, exhausted pool, duplicate IP, missing DNS, wrong VLAN.

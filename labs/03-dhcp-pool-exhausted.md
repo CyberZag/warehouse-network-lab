@@ -2,69 +2,38 @@ Lab, not production.
 
 # Lab 03. DHCP pool exhausted
 
-Tool: Packet Tracer or GNS3. Put a spare PC on FastEthernet0/3 before you start. user01 should already have a lease.
+Runbook section 1, the lease check. One of the five injected faults.
 
-Runbook: [No IP address or a 169.254 address](../runbook/troubleshooting.md#1-no-ip-address-or-a-169254-address), check 4.
+Write down `Get-DhcpServerv4Lease -ScopeId 10.20.30.0` before you change anything.
 
-This is one of the five faults to document: DHCP pool exhausted.
+On dc01, exclude the dynamic office range:
 
-## Save first
-
-On R1:
-
-```text
-show ip dhcp binding
-show ip dhcp pool STAFF
-write memory
+```powershell
+Add-DhcpServerv4ExclusionRange -ScopeId 10.20.30.0 -StartRange 10.20.30.50 -EndRange 10.20.30.200
 ```
 
-Paste that binding table into My results before you change anything, so you can see what the clear command drops.
+Put a spare PC on sw-office Fa0/3 and renew. user01 may still get `10.20.30.51` if that reservation is outside the logic of a free dynamic address. The spare PC should not get an office address. Record what each one actually received.
 
-## Break it
+Undo:
 
-On R1, exclude the whole dynamic staff range. This adds a new exclusion. It does not delete the original ones.
-
-```text
-configure terminal
-ip dhcp excluded-address 10.10.10.50 10.10.10.200
-end
-clear ip dhcp binding *
+```powershell
+Remove-DhcpServerv4ExclusionRange -ScopeId 10.20.30.0 -StartRange 10.20.30.50 -EndRange 10.20.30.200
 ```
 
-`clear ip dhcp binding *` drops every lease. Lab only.
-
-On the spare PC on FastEthernet0/3, set DHCP and renew. On user01, renew as well.
-
-## What you should see
-
-The spare PC should not get a staff address. user01 may still get 10.10.10.51 if the reservation matches, because a host reservation can be served from an excluded address. That split, one PC served and one refused, is the thing to notice. `show ip dhcp pool STAFF` should show the new exclusion. Write the leased and excluded lines you actually see.
-
-## Fix it
-
-```text
-configure terminal
-no ip dhcp excluded-address 10.10.10.50 10.10.10.200
-end
-```
-
-Renew the spare PC. It should get an address from .50 to .200 other than the reserved ones. Confirm with `show ip dhcp binding`.
+Renew the spare PC. It should get an address from the office scope.
 
 ## My results
 
-Date I did this:
+Date (UTC):
 
-Bindings before I broke it:
+Leases before the change:
 
-What I changed to break it:
+What I changed:
 
-Commands I ran, in order:
+Commands and output:
 
-Output I actually got:
+Cause, in one sentence:
 
-Root cause, in one sentence:
+What I put back:
 
-What I changed to fix it:
-
-Verification command and output:
-
-What I would paste into the ticket:
+Verification:

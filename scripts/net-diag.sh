@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only network checks for the small-office lab.
+# Read-only network checks for the warehouse lab.
 # Collects IP configuration, a gateway ping, a DNS lookup, and a traceroute
 # into a timestamped text report. Does not change addresses, routes, or DNS.
 
@@ -15,7 +15,7 @@ Usage: net-diag.sh [-n dns-name] [-t trace-target] [-o output-dir]
 
   -n   Name to look up. Default: example.com
        example.com is a documentation name, so the script works before
-       contoso.local exists. Use -n dns01.contoso.local once lab DNS is up.
+       corp.contoso.local exists. Use -n dc01.corp.contoso.local once lab DNS is up.
   -t   Traceroute target. Default: the same value as -n
   -o   Directory for the report. Default: reports (under the current directory)
 
@@ -100,7 +100,7 @@ if ! : >"$report"; then
   exit 1
 fi
 
-append "Small-office network lab diagnostic report"
+append "Warehouse network lab diagnostic report"
 append "Lab, not production. Read-only. IPv4 lab checks."
 append "Started: $(date '+%Y-%m-%d %H:%M:%S %Z')"
 append "Hostname: ${host_name}"

@@ -2,19 +2,19 @@ Lab, not production.
 
 # Verification
 
-Run these after the matching part of the build. Paste the output you actually got into the empty block. Leave the block empty until then. The examples in the runbook are illustrations of the commands. Do not copy them into this file.
+What I want to see is described in words. The output blocks are where a session capture goes. I do not paste an example and call it the lab.
 
-Write the date above each block you fill in.
+Write the date in UTC on the line above any block you fill in.
 
-## Packet Tracer or GNS3
+## Switching
 
-### VLANs
+### VLANs on the core
 
 ```text
 show vlan brief
 ```
 
-You want VLANs 10, 20, 30, 40, 99, and 999. Access ports sit in the VLAN from the port map. Trunk ports are often missing from this list. That is normal.
+VLAN 10, 20, 30, 40, 50, 60, 70, 80, 90, and 999 exist. VLAN 1 is not the management VLAN.
 
 Output:
 
@@ -22,13 +22,16 @@ Output:
 
 ```
 
-### Trunk
+### Trunks
+
+On each access switch and on the core:
 
 ```text
 show interfaces trunk
+show etherchannel summary
 ```
 
-You want GigabitEthernet0/1 trunking, native VLAN 999, and allowed VLANs 10, 20, 30, 40, 99, 999.
+Native VLAN 999. Allowed list includes 10, 30, 40, 50, 60, 70, 80, 90, 999. VLAN 20 is not on an access-switch trunk. The port-channel is up if both links are cabled. A one-link Packet Tracer build says so here instead of pretending the channel exists.
 
 Output:
 
@@ -36,14 +39,14 @@ Output:
 
 ```
 
-### Router gateways
+### Gateways
 
 ```text
 show ip interface brief
 show ip route
 ```
 
-You want each subinterface up/up with the gateway from the design, and a connected route for each VLAN subnet.
+Each SVI `.1` is up. `0.0.0.0/0` points at `10.20.1.1` when the firewall link is up. If that link is down, the default route is absent and VLAN-to-VLAN still works.
 
 Output:
 
@@ -51,18 +54,24 @@ Output:
 
 ```
 
-### DHCP
+## DHCP and DNS
 
-On the router:
+On dc01:
 
-```text
-show ip dhcp binding
-show ip dhcp pool
+```powershell
+Get-DhcpServerv4Scope
+Get-DhcpServerv4Lease -ScopeId 10.20.30.0
 ```
 
-On user01 and on guest01, `ipconfig /all` or the Packet Tracer equivalent.
+On sw-office:
 
-You want a staff address and gateway `10.10.10.1` on user01, DNS `10.10.30.10`. You want a guest address and gateway `10.10.20.1` on guest01, DNS `1.1.1.1`.
+```text
+show ip dhcp snooping binding
+```
+
+On user01, the address is in `10.20.30.0/24`, mask `255.255.255.0`, gateway `10.20.30.1`, DNS `10.20.20.10`.
+
+On a guest client, the address is in `10.20.60.0/24`, DNS `1.1.1.1` or `1.0.0.1`, and the domain name is not `corp.contoso.local`.
 
 Output:
 
@@ -70,16 +79,12 @@ Output:
 
 ```
 
-### DNS
-
-On user01:
-
 ```text
-nslookup printer01.contoso.local
-nslookup printer01.contoso.local 10.10.30.10
+nslookup file01.corp.contoso.local 10.20.20.10
+nslookup example.com 10.20.20.10
 ```
 
-You want `10.10.40.10` back from `10.10.30.10`.
+The first name returns `10.20.20.11`. The second returns a public address when the DC can reach a forwarder. If the WAN has no upstream, the second lookup fails and the first should still work.
 
 Output:
 
@@ -87,36 +92,15 @@ Output:
 
 ```
 
-### Staff can reach a server
+## Segmentation
 
-On user01:
+From user01: ping `10.20.20.11` works. Ping `10.20.40.1` fails (office does not route into the scanner VLAN).
 
-```text
-ping 10.10.30.10
-```
+From a guest address: ping `10.20.60.1` works. Ping `10.20.20.11` fails. `show access-lists GUEST-IN` on the core shows the deny counter move.
 
-Output:
+From a camera address: ping `10.20.20.13` works. Ping `1.1.1.1` fails.
 
-```text
-
-```
-
-### Guest cannot reach a server
-
-On guest01:
-
-```text
-ping 10.10.20.1
-ping 10.10.30.10
-```
-
-The first should work. The second should fail. Then on the router:
-
-```text
-show access-lists GUEST-IN
-```
-
-The deny line for 10.0.0.0/8 should have increased.
+From user01: SSH to `10.20.10.11` fails. From admin01 at `10.20.30.10`: SSH to `10.20.10.11` reaches a login.
 
 Output:
 
@@ -124,9 +108,15 @@ Output:
 
 ```
 
-### Management path
+## Directory and files
 
-From user01, ping `10.10.99.2`. It should fail. From admin01, ping `10.10.99.2`. It should work. This check waits until admin01 has `10.10.10.10`. If you built the Layer 3 switch instead of the router, the switch address is `10.10.99.1`, not `.2`.
+On a domain-joined client, a logon as `user01`, then access to `\\file01.corp.contoso.local\office`. An account that is not in `Office-Users` does not get that share.
+
+```text
+nltest /dsgetdc:corp.contoso.local
+```
+
+or, on the DC, `dcdiag` with the summary you actually got.
 
 Output:
 
@@ -134,19 +124,13 @@ Output:
 
 ```
 
-## pfSense
+## Firewall and VPN
 
-### Staff lease and internet
+WAN mode used (NAT, or `lab-isp`):
 
-On the staff VM, the address, mask, gateway, and DNS server. Then:
+From the office VLAN, when the WAN has an upstream: ping `1.1.1.1`, then `nslookup example.com`.
 
-```text
-ping 10.10.10.1
-ping 1.1.1.1
-nslookup example.com
-```
-
-If the WAN is on the internal `lab-isp` network, the ping to `1.1.1.1` is expected to fail. Write down which WAN mode you used.
+From the VPN client after it connects: tunnel address in `10.200.0.0/24`, a route to `10.20.20.0/24`, ping `10.20.20.10` works, ping `10.20.60.1` fails. No password and no certificate text in the paste.
 
 Output:
 
@@ -154,16 +138,9 @@ Output:
 
 ```
 
-### Guest isolation
+## Logging
 
-On the guest VM:
-
-```text
-ping 10.10.20.1
-ping 10.10.10.1
-```
-
-The first should work. The second should fail. Paste the firewall log line that shows the reject.
+One guest deny as it arrived on `log01`, or the pfSense firewall log line for that deny. One switch syslog line (an interface up, or a snooping message) from the same session.
 
 Output:
 
@@ -171,19 +148,9 @@ Output:
 
 ```
 
-### VPN
+## Hardening spot checks
 
-From the VPN client, after it connects: the tunnel address, the route to the office subnet, and a ping to `10.10.10.1`. On pfSense, the matching row from Status, OpenVPN (the virtual address and the client's real address). No password, and no certificate text.
-
-Output:
-
-```text
-
-```
-
-## Stage C, only if you joined the labs in GNS3
-
-From user01: ping `10.10.1.1`, then ping `1.1.1.1`, then `nslookup example.com`. From guest01: ping `1.1.1.1` should work and ping `10.10.30.10` should fail.
+The table in [../build/hardening-checklist.md](../build/hardening-checklist.md) is the list. Paste the commands that were not obvious from a tick, especially snooping trust, DAI VLANs, and the VTY ACL.
 
 Output:
 

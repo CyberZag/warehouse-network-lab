@@ -1,769 +1,242 @@
-Lab, not production. Fictional addresses on contoso.local.
+Lab, not production. Fictional addresses on corp.contoso.local.
 
 # Network troubleshooting runbook
 
-Use this when something on the lab network does not work. The headings are what the user says, not the cause. The same words can come from a bad cable, a wrong VLAN, or a wrong DNS server. The checks exist so you do not skip to the wrong fix.
+Use this when something in the warehouse lab does not work. The headings are what shows up, not the cause. Start at the first check. Change one thing. If it does not help, put it back before the next change.
 
-The command examples show the lines that matter. They are not output from this lab. The last digits of a 169.254 address, the timings, and the lease times will not match your screen. Paste your own output into the ticket.
+Cisco commands are from privileged mode. `enable` gets you there.
 
-Addresses used below:
+A ping proves ICMP got an answer. It does not prove a share, a scanner app, or a VPN. A failed ping does not always prove the path is down: Windows often drops ping and still serves files. If the core can ping a server and a PC cannot, check the Windows firewall before rewriting an ACL.
+
+Write the ticket with [ticket-template.md](ticket-template.md) while you go. Paste the output you got. Do not type a sample and file it as the session.
 
 | Name | Address |
 | --- | --- |
-| Staff gateway | 10.10.10.1 |
-| Guest gateway | 10.10.20.1 |
-| Server gateway | 10.10.30.1 |
-| dns01 | 10.10.30.10 |
-| file01 | 10.10.30.11 |
-| printer01 | 10.10.40.10 |
-| Switch management | 10.10.99.2 (10.10.99.1 if you built the Layer 3 switch instead) |
-| pfSense, stage B staff LAN | 10.10.10.1 |
-| pfSense, stage C transit | 10.10.1.1 |
-| Public resolver used by guests | 1.1.1.1 |
-| Documentation name for a DNS test | example.com |
+| Office gateway | 10.20.30.1 |
+| Guest gateway | 10.20.60.1 |
+| Scanner gateway | 10.20.40.1 |
+| Camera gateway | 10.20.70.1 |
+| dc01 | 10.20.20.10 |
+| file01 | 10.20.20.11 |
+| log01 | 10.20.20.12 |
+| nvr01 | 10.20.20.13 |
+| printer01 | 10.20.80.10 |
+| sw-office | 10.20.10.11 |
+| core01 | 10.20.10.1 |
+| fw01 transit | 10.20.1.1 |
+| Public DNS used by guests | 1.1.1.1 |
 
-## How to work a ticket
-
-1. Write down the user's words before you change anything.
-2. Save the current state of the one interface you might edit.
-
-```text
-show running-config interface FastEthernet0/2
-```
-
-3. Start at check 1 of the matching section. Do not jump to the fix.
-4. Change one thing. Test. If it did not help, put it back before the next change.
-5. Fill in [ticket-template.md](ticket-template.md) while you go. Include the last check that passed and the first check that failed.
-
-On this lab you are allowed to break a VLAN and fix it. On a network someone is using, you do not remove a VLAN from a trunk, clear every DHCP binding, or edit an ACL until you have written down the current state and you know who else that VLAN serves.
-
-Cisco commands below are from privileged mode, the `#` prompt. `enable` gets you there. Packet Tracer PCs have a command prompt on the Desktop tab with `ipconfig`, `ping`, `tracert`, and `nslookup`.
-
-A ping proves that ICMP got an answer. It does not prove that printing, DNS, or a VPN works. A failed ping does not always prove the path is down: many PCs drop ping and still share files. When ping fails and the router can ping that same PC, check the PC firewall before you rebuild the network.
+On a Cisco ping, `!` is a reply and `.` is a miss. A single `.` and then replies can be the first ARP. A line of dots is a failure. That is how the command prints. It is not a capture from this lab.
 
 ## 1. No IP address or a 169.254 address
 
-The PC has no IPv4 address, `0.0.0.0`, or an address in `169.254.0.0/16`. Windows uses `169.254.x.x` with mask `255.255.0.0` when DHCP did not answer. That range is not routed. The user cannot reach the gateway, the internet, or a printer until this is fixed.
+The PC has no IPv4 address, `0.0.0.0`, or an address in `169.254.0.0/16`. Windows uses that range, mask `255.255.0.0`, when DHCP did not answer. It is not routed.
 
-### Checks for no IP address
+**Link.** `Get-NetAdapter` on Windows. Status `Up`. `Disconnected` means stop. On the switch, `show interfaces status` and `show interfaces status err-disabled`. `connected` in the right VLAN is what I want. `notconnect` is no cable or no NIC. `disabled` is `shutdown`. `err-disabled` is BPDU guard or, if I set the violation that way, port security. This lab uses `restrict` for port security, which drops the extra MAC and should not err-disable. BPDU guard will.
 
-**1. Is the link up?**
+**VLAN and MAC.** `show vlan brief`, `show mac address-table interface FastEthernet0/2`, `show running-config interface FastEthernet0/2`. user01 belongs in VLAN 30. A MAC learned in VLAN 60 means the port VLAN is wrong. The PC may still get an address. That address will be a guest address, which is section 8, not this one.
 
-Physical first. Look at the cable and the link light. Then:
+**Path to the core.** `show interfaces trunk`. Native 999, VLAN 30 in the allowed list, status trunking. On the core, `Vlan30` is up with `10.20.30.1`. `up/down` on an SVI usually means no port is forwarding in that VLAN.
 
-Windows:
+**A free lease.** On the DC, `Get-DhcpServerv4Scope` and the statistics for `10.20.30.0`. On the switch, `show ip dhcp snooping binding`. If snooping dropped the offer, `show ip dhcp snooping` shows the port as untrusted when it should be the uplink that is trusted, or the access port is rate-limited to nothing. The uplink toward the core is the trusted port. Access ports are not.
 
-```text
-Get-NetAdapter
-```
+**The PC.** `ipconfig /all`. A working office PC shows an address in `10.20.30.0/24`, mask `255.255.255.0`, gateway `10.20.30.1`, DHCP server `10.20.20.10`, DNS `10.20.20.10`. A `169.254` address has an empty gateway. `Media disconnected` means the link check already failed. Linux: `ip -4 addr` and `ip -4 route`. I want `inet` inside `10.20.30.0/24` and `default via 10.20.30.1`.
 
-You want `Status` of `Up` on the adapter they use. `Disconnected` means you stop. No VLAN change will help a port with no link.
-
-Cisco:
-
-```text
-show interfaces status
-show interfaces status err-disabled
-```
-
-Example of a healthy port:
-
-```text
-Fa0/2  user01  connected  10  a-full  a-100
-```
-
-Example of a failed check:
-
-```text
-Fa0/2  user01  notconnect  10  auto  auto
-Fa0/2  user01  err-disabled  10  auto  auto
-Fa0/2  user01  disabled  10  auto  auto
-```
-
-`notconnect` is no link. `disabled` means someone shut the port. `err-disabled` means the switch turned it off, usually BPDU guard (a cable looped back, or another switch on an access port) or port security.
-
-**2. Which VLAN is the port in?**
-
-```text
-show vlan brief
-show mac address-table interface FastEthernet0/2
-show running-config interface FastEthernet0/2
-```
-
-You want FastEthernet0/2 in VLAN 10 for user01, and the PC's MAC learned in VLAN 10. A MAC learned in VLAN 20 on that port means the port VLAN is wrong. The PC may still get an address. That address will be a guest address, which is section 8, not this section.
-
-If the VLAN is right and the MAC is missing, the PC is not transmitting. Go back to the cable and the NIC.
-
-**3. Can DHCP broadcasts reach the router?**
-
-```text
-show interfaces trunk
-show ip interface brief
-```
-
-Example of a healthy trunk:
-
-```text
-Port  Mode  Encapsulation  Status    Native vlan
-Gi0/1 on    802.1q         trunking  999
-
-Port  Vlans allowed on trunk
-Gi0/1 10,20,30,40,99,999
-```
-
-A failed check is `Gi0/1` not in trunking status, native VLAN 1 when the other end is 999, or VLAN 10 missing from the allowed list. Also check the router: `GigabitEthernet0/0.10` should be `up/up` with `10.10.10.1`. `up/down` means the trunk or the encapsulation does not match. `administratively down` means the interface is shut.
-
-**4. Does the pool have a free address?**
-
-```text
-show ip dhcp pool
-show ip dhcp binding
-```
-
-Compare leased addresses with the staff range. Dynamic staff addresses are `.50` through `.200`, except `.51`, which is reserved. When nothing is left, a new PC gets no lease. An existing reservation can still work while a new PC fails. That split is the clue.
-
-**5. What does the PC say?**
-
-Windows:
-
-```text
-ipconfig /all
-```
-
-Example of a failed check, the lines that matter:
-
-```text
-Autoconfiguration IPv4 Address. . . : 169.254.23.17
-Subnet Mask . . . . . . . . . . . : 255.255.0.0
-Default Gateway . . . . . . . . . :
-DHCP Enabled. . . . . . . . . . . : Yes
-```
-
-There is no DHCP server line and no gateway. The last two octets of `169.254` will be different on your PC. `Media disconnected` means you should have stopped at check 1.
-
-Example of a healthy staff PC:
-
-```text
-IPv4 Address. . . . . . . . . . . : 10.10.10.51
-Subnet Mask . . . . . . . . . . . : 255.255.255.0
-Default Gateway . . . . . . . . . : 10.10.10.1
-DHCP Enabled. . . . . . . . . . . : Yes
-DHCP Server . . . . . . . . . . . : 10.10.10.1
-DNS Servers . . . . . . . . . . . : 10.10.30.10
-```
-
-Linux:
-
-```text
-ip -4 addr
-ip -4 route
-```
-
-A healthy line looks like `inet 10.10.10.51/24`. A failed check is no `inet` line, or `inet 169.254.x.x/16`, and no `default via` line.
-
-### Likely fix for no IP address
-
-| What failed | What you change |
+| What failed | Change |
 | --- | --- |
-| No link | Reseat the cable, confirm the NIC is enabled, `no shutdown` on the switch port |
-| err-disabled | Remove the loop or the extra MAC, then `shutdown` and `no shutdown` on that port. If you skip the cause, it goes err-disabled again |
-| Wrong VLAN | `switchport access vlan 10` on a staff port. This section's "no address" case is a VLAN with no DHCP path. A port in VLAN 20 still gets an address |
-| VLAN missing on the trunk | `switchport trunk allowed vlan add 10` on the switch trunk. If `add` is rejected, set the full list: `switchport trunk allowed vlan 10,20,30,40,99,999`. Match native VLAN 999 on that trunk |
-| Router subinterface down | `no shutdown` on `GigabitEthernet0/0.10`, and confirm `encapsulation dot1Q 10` |
-| Pool exhausted | Shorten a test exclusion, or clear an abandoned lab lease. See lab 03. Do not clear every binding on a network people are using |
-| PC set to static by mistake, or a stale 169.254 | `ipconfig /release` then `ipconfig /renew` on Windows. On Linux, renew with NetworkManager or restart the interface after the server side is fixed |
+| No link | Cable, NIC, `no shutdown` |
+| err-disabled | Remove the loop, then `shutdown` and `no shutdown` |
+| Wrong VLAN | `switchport access vlan 30` for a staff port, then renew |
+| VLAN missing on the trunk | Add it back to the allowed list: `switchport trunk allowed vlan 10,30,40,50,60,70,80,90,999` |
+| Snooping | Trust the uplink, not the PC port. Confirm option 82 insertion is off, as in the config |
+| Pool full | Free an exclusion or a stale lease on the DC. Do not delete the scope |
+| DAI and a static address | Put the host on DHCP so a binding exists, or it will never ARP |
 
-After the change, renew the lease and confirm the gateway and the DNS server, not only the address.
-
-### Ticket notes for no IP address
-
-Write the adapter status, the VLAN, whether the trunk allows that VLAN, and the `ipconfig /all` output. The fix line is the one command that restored the lease. Verification is a fresh `ipconfig /all` plus a ping of the gateway.
+Renew with `ipconfig /release` and `ipconfig /renew`. Confirm the gateway, not only the address.
 
 ## 2. Cannot reach the internet
 
-The PC has a normal address and still cannot open sites or ping a public address. Split the path before you blame "the internet."
+The PC has a normal office or Wi-Fi address and still cannot browse.
 
-### Checks for no internet
+**Gateway.** `ping -n 4 10.20.30.1` (or `ping -c 4 -W 2` on Linux).
 
-**1. Ping the gateway. It is on the same subnet, so this does not test the default route yet.**
-
-Windows:
-
-```text
-ping -n 4 10.10.10.1
-```
-
-Linux:
-
-```text
-ping -c 4 -W 2 10.10.10.1
-```
-
-Example of a healthy result:
-
-```text
-Reply from 10.10.10.1: bytes=32 time=1ms TTL=255
-```
-
-Linux healthy result: `4 packets transmitted, 4 received, 0% packet loss`.
-
-Read a failure this way:
-
-| Message | What it usually means |
+| What you see | Usual meaning |
 | --- | --- |
-| `Destination host unreachable` from the PC itself, or `100% packet loss` with `Address unreachable` | The PC could not ARP for that address. Wrong VLAN, wrong mask, or the gateway is down |
-| `Network is unreachable` | The PC has no route. Often no gateway is set |
-| `Request timed out` | A route exists and nothing answered. A filter, a down hop, or a device that drops ping |
-| `Reply from 10.10.10.1: Destination host unreachable` | You reached a router. The next hop is the problem, not the PC NIC |
+| The PC says the destination is unreachable, or Linux says the address is unreachable | ARP failed. VLAN, mask, or the gateway is down |
+| Network is unreachable | No route on the PC. Often no gateway |
+| Timed out | Something was sent and nothing answered |
+| The gateway answers and then says the far host is unreachable | You reached the core. The next hop is the problem |
 
-If the gateway does not answer, go back to section 1. Do not chase DNS.
+**Mask and gateway.** Office is `255.255.255.0` and `10.20.30.1`. A wrong gateway in the same subnet still lets the PC ping other office PCs and even ping `.1`, because those are on-link. It will not reach `file01` or the internet.
 
-**2. Confirm the address, the mask, and the gateway on the PC.**
+**Split the path.** Ping `10.20.20.11`, then `10.20.1.1`, then `1.1.1.1`.
 
-```text
-ipconfig /all
-```
-
-```text
-ip -4 addr
-ip -4 route
-```
-
-You want mask `255.255.255.0` and gateway `10.10.10.1` on staff. A gateway of `10.10.10.254`, or any address that is not `.1`, still lets the PC ping other staff PCs and even ping `.1` (same subnet, no default route needed). It will not reach `10.10.30.10` or `1.1.1.1`.
-
-**3. Ping past the gateway, still by IP.**
-
-From the PC:
-
-```text
-ping -n 4 10.10.30.10
-ping -n 4 1.1.1.1
-```
-
-Use `ping -c 4 -W 2` on Linux.
-
-| Result | Where the fault is |
+| Result | Where to work |
 | --- | --- |
-| Gateway works, `10.10.30.10` works, `1.1.1.1` fails | Past the office router. Default route, pfSense NAT, or the lab has no internet path. Packet Tracer alone has no internet. That failure is expected there |
-| Gateway works, `10.10.30.10` fails | Inter-VLAN routing, an ACL, or the server. Use section 8 |
-| `1.1.1.1` works and a site name does not | DNS. Use section 3. The internet path is fine |
+| Gateway works, file01 works, 1.1.1.1 fails | Past the core. Default route, NAT, or the WAN has no upstream. Packet Tracer with no firewall fails here on purpose |
+| Gateway works, file01 fails | Section 8 |
+| 1.1.1.1 works and names do not | Section 3 |
 
-**4. On the router, look at the default route and ping from the router itself.**
+On the core, `show ip route` should show `S* 0.0.0.0/0` via `10.20.1.1` when Gi1/0/1 is up. `ping 1.1.1.1` from the core, then from pfSense with the source set to WAN. If the firewall cannot ping out, the PCs will not. Check block-private on the WAN. It must be off for a RFC1918 lab WAN.
 
-```text
-show ip route
-ping 10.10.30.10
-ping 1.1.1.1
-```
-
-You want a connected route for each VLAN and, when pfSense is cabled, `S* 0.0.0.0/0` via `10.10.1.1`. If `GigabitEthernet0/1` is down, that default route is absent and inter-VLAN pings still work. A single `.` and then `!!!!` on the first ping can be normal while ARP happens. `.....` is a failure.
-
-From pfSense, Diagnostics, Ping, source WAN, target `1.1.1.1`. If the firewall cannot ping out, the PCs will not either. Check the WAN address and, on a VirtualBox NAT or lab-ISP WAN, that **Block private networks** is unchecked.
-
-**5. Trace the path.**
-
-Windows:
-
-```text
-tracert -d 1.1.1.1
-```
-
-Linux:
-
-```text
-traceroute -n -w 2 -m 10 1.1.1.1
-```
-
-`-d` and `-n` skip name lookups so a DNS fault does not make the trace look slow. You want hop 1 to be the PC's gateway. If hop 1 is the gateway and later hops time out, the PC and the gateway are fine and the break is further along. If hop 1 already times out, stay on the gateway, the VLAN, and the ACL.
-
-The scripts in [scripts/](../scripts/) collect this ping, the DNS lookup, and this trace into one file. They do not log into the router.
-
-### Likely fix for no internet
-
-| What failed | What you change |
-| --- | --- |
-| Wrong gateway on the PC | Set DHCP again, or set the gateway to the `.1` address of that VLAN. Renew or apply, then ping `1.1.1.1` |
-| No default route on the router | `ip route 0.0.0.0 0.0.0.0 10.10.1.1` and a live cable on the transit port |
-| pfSense drops the WAN gateway | Uncheck Block private networks on WAN when the WAN address is RFC1918 |
-| PCs reach pfSense and still have no internet after stage C | Outbound NAT must include `10.10.0.0/16`, not only `10.10.1.0/30`. Static route `10.10.0.0/16` via `10.10.1.2` must exist or replies have no path back |
-| Names fail, IP ping works | Section 3 |
-
-### Ticket notes for no internet
-
-Write three results: ping of the gateway, ping of `1.1.1.1`, and one name lookup. Those three lines tell the next person which third of the path you cleared. If you are in Packet Tracer with no pfSense, say so, and do not call a failed public ping a fault.
+`tracert -d 1.1.1.1` or `traceroute -n -w 2 -m 10 1.1.1.1`. Hop 1 should be the PC's gateway. The scripts in [../scripts/](../scripts/) collect the PC half of this. They do not log into the core.
 
 ## 3. DNS is not resolving
 
-Ping of an IP works. Ping or a browser using a name does not. Or `nslookup` fails outright.
+Ping of an IP works. Names do not. Or `nslookup` fails on its own.
 
-### Checks for DNS
-
-**1. Separate "the server did not answer" from "the name does not exist."**
-
-Windows and Linux:
+Force the server so a wrong NIC setting cannot hide:
 
 ```text
-nslookup printer01.contoso.local 10.10.30.10
-nslookup example.com 10.10.30.10
+nslookup file01.corp.contoso.local 10.20.20.10
+nslookup example.com 10.20.20.10
 ```
 
-The second argument forces the server. A wrong DNS address on the PC cannot hide inside this test.
+A timeout means no answer. A name-error means the server answered and does not have the record. Those are different repairs. Adding a cable does not create a record. Creating a record does not fix a timeout.
 
-Example of a healthy lookup:
+`ipconfig /all` should show `10.20.20.10` for office, scanners, Wi-Fi, and printers. Guest should show `1.1.1.1` or `1.0.0.1` and should not show the DC. If the office PC shows some other DNS server, the scope option is wrong. Scope options on a reservation are separate from the scope. Check both.
 
-```text
-Server:   dns01.contoso.local
-Address:  10.10.30.10
+If the forced lookup times out, ping `10.20.20.10`. If that ping fails, this is section 8. If the ping works, the DNS service is the problem, or the path to UDP/TCP 53 is filtered. Scanners are allowed DNS. Cameras are not given a DNS server on purpose.
 
-Name:     printer01.contoso.local
-Address:  10.10.40.10
-```
-
-Example of a timeout, which means no answer:
-
-```text
-DNS request timed out.
-    timeout was 2 seconds.
-Server:   UnKnown
-Address:  10.10.30.10
-```
-
-Example of an answer that says the name is missing:
-
-```text
-Server:   dns01.contoso.local
-Address:  10.10.30.10
-
-*** dns01.contoso.local can't find printer01.contoso.local: Non-existent domain
-```
-
-A timeout is a path or a dead server. `Non-existent domain` means you reached a DNS server and it has no record. Adding a cable will not fix a missing record. Creating the record will not fix a timeout.
-
-**2. See which server the PC is actually using.**
-
-```text
-ipconfig /all
-```
-
-```text
-cat /etc/resolv.conf
-resolvectl status
-```
-
-Staff, servers, and printers should show `10.10.30.10`. Guests should show `1.1.1.1` or `1.0.0.1`, not dns01. If the PC shows `10.10.30.99` or a blank DNS server, the DHCP options are wrong or someone set the adapter by hand. Fix the pool, then renew. A host reservation does not inherit the network pool. If user01 is reserved, the DNS server has to be set on the `STAFF-USER01` pool too.
-
-**3. If the forced lookup times out, ping the DNS server by IP.**
-
-```text
-ping -n 4 10.10.30.10
-```
-
-If ping fails, this is not a DNS problem yet. Use section 8 or section 1. If ping works and nslookup still times out, the host is up and the DNS service is not. On the Packet Tracer server, the DNS service must be On. On pfSense, the resolver must be enabled and, for guests, must not be the server they were given.
-
-**4. Flush a stale negative answer only after the server is correct.**
-
-Windows:
-
-```text
-ipconfig /flushdns
-```
-
-Then repeat the lookup. Flushing first, before you know the server is right, only hides the next test.
-
-### Likely fix for DNS
-
-| What you saw | What you change |
-| --- | --- |
-| Timeout, and ping of `10.10.30.10` fails | Fix the path to dns01. VLAN, trunk, gateway, or the server NIC |
-| Timeout, and ping of `10.10.30.10` works | Turn the DNS service on, or fix the address the PC is querying |
-| Non-existent domain | Add the A record. Do not rebuild DHCP |
-| PC uses the wrong DNS address | Correct `dns-server` on the pool the PC actually uses, including the reservation pool. Then `ipconfig /renew` |
-| Guest cannot resolve internet names | The guest scope should hand out `1.1.1.1` and `1.0.0.1`. Confirm with `ipconfig /all` |
-| `1.1.1.1` pings and `example.com` does not, on pfSense | Resolver forwarding, and WAN DHCP not overwriting the system DNS |
-
-### Ticket notes for DNS
-
-Paste the forced `nslookup`, including the server address it printed, and say whether that result was a timeout or a name error. Paste `ipconfig /all` showing the DNS server line. Verification is the same lookup after the change, plus one open of a name the user cares about, such as `printer01.contoso.local`.
+`ipconfig /flushdns` only after the server is right.
 
 ## 4. Duplicate IP address
 
-A PC pops up an address conflict, or two devices behave badly and `arp` does not stay on one MAC. DHCP reservations and a static address set to the same number will do this if both are online.
+A conflict pop-up, or ARP that will not stay on one MAC.
 
-### Checks for a duplicate IP
+`ipconfig /all` for the address and the MAC. Then `arp -a` or `ip neigh`. On the core, `show ip arp` for that address and `show mac address-table address` for each MAC you see. On the DC, the lease list for that scope. Two MACs for one IP, or the ARP entry flipping when you ping and look again, is the fault. One MAC on two switch ports that keeps moving is a loop or a device that moved.
 
-**1. Confirm the address the user thinks they have.**
-
-```text
-ipconfig /all
-```
-
-Note the IPv4 address and the physical address (the MAC).
-
-**2. Look at ARP on the PC and on the router.**
-
-Windows:
-
-```text
-arp -a
-```
-
-Linux:
-
-```text
-ip neigh
-```
-
-Cisco:
-
-```text
-show ip arp 10.10.10.51
-show mac address-table address <mac you saw>
-show ip dhcp binding
-show ip dhcp conflict
-```
-
-Example of a healthy ARP line. The MAC will be the gateway's real MAC in your lab, not this one:
-
-```text
-10.10.10.1    00-1a-2b-3c-4d-5e    dynamic
-```
-
-A failed check is two different MACs for `10.10.10.51` if you catch both, or the ARP entry flipping when you ping and run `arp -a` again. `show ip dhcp conflict` lists an address the router refused to hand out because it got an answer to its probe.
-
-On the switch, `show mac address-table` should show one port for that MAC. The same MAC on two ports, moving, means a loop or a device that moved. A different MAC claiming the same IP is the duplicate.
-
-**3. Find the second device.**
-
-Match each MAC to a port:
-
-```text
-show mac address-table address <first-mac>
-show mac address-table address <second-mac>
-```
-
-The port description in the lab config (`user01`, `admin01`, and so on) tells you which device. A static address on a spare PC set to `10.10.10.51` is the usual lab cause.
-
-Windows records a conflict in Event Viewer, Windows Logs, System, from TCP/IP, with text about an address conflict. Search for the address. You do not need the event number.
-
-### Likely fix for a duplicate IP
-
-Set one of the two devices back to DHCP, or give the extra device an address that is not reserved and not already in `show ip dhcp binding`. Then `clear arp` on the router is optional. The tables age out. From the PC, `arp -d` on Windows clears its cache so you are not looking at the old MAC.
-
-Do not "fix" it by turning DHCP off.
-
-If the router shows a conflict for an address nobody is using anymore, `clear ip dhcp conflict <address>` lets the pool use it again. Clear a specific address, not the whole table, unless you are in the lab and you wrote the table down first.
-
-### Ticket notes for a duplicate IP
-
-Write both MACs, both switch ports, and which device you changed. Verification is a ping of the address and one `arp -a` that shows a single MAC, plus `show ip dhcp binding` for that address.
+Find the ports and clear the extra static address. The spare PC goes back to DHCP. `clear ip dhcp snooping binding` on a switch is a last resort in the lab and only after you have written the table down. I do not clear the DC lease database to "fix" one conflict.
 
 ## 5. The network is slow
 
-"Slow" is not a cause. Separate loss from delay, and the local LAN from the internet, or you will rebuild a switch because a website is far away.
+One user or everyone. One port points at that cable. One VLAN points at that gateway or that uplink. Every VLAN points at the firewall or the WAN.
 
-### Checks for a slow network
+`ping -n 20` to the gateway. On this LAN I expect a few milliseconds and no loss. I do not publish a number from a session I have not run. Loss, or a long delay to the local gateway, is local. A clean gateway and a poor ping to `1.1.1.1` is not a reason to rebuild access ports.
 
-**1. One user, or everyone?**
+`show interfaces FastEthernet0/2` and `show interfaces status`. I want the speed and duplex to match the PC, usually a negotiated full duplex. Half duplex on one side and full on the other shows up as late collisions, CRC, and runts when the counters actually climb. If the lab image renegotiates and the counters stay at zero, that is the result. I do not type error counts I did not see.
 
-One PC points at that port, that cable, or that NIC. Every PC on one VLAN points at the gateway or the trunk. Every VLAN points at the firewall or the path out.
-
-**2. Ping the gateway 20 times and read the loss and the time.**
-
-Windows:
-
-```text
-ping -n 20 10.10.10.1
-```
-
-Linux:
-
-```text
-ping -c 20 -W 2 10.10.10.1
-```
-
-On this lab, a healthy gateway ping is a few milliseconds and no loss. Tens or hundreds of milliseconds to the local gateway, or dropped replies, are a local problem. Then ping `1.1.1.1` the same way. If the gateway is clean and the public ping is slow or lossy, the office LAN is not the thing to reconfigure.
-
-**3. Read the port counters.**
-
-```text
-show interfaces FastEthernet0/2
-show interfaces status
-```
-
-You want the speed and duplex line to agree with the PC, usually `Full-duplex, 100Mb/s` or `a-full a-100` in the status table. The `a-` means it negotiated.
-
-A failed check:
-
-```text
-Half-duplex, 10Mb/s
-```
-
-when the other end is full duplex, plus counters that climb: CRC, input errors, runts, collisions, late collisions. Late collisions are the classic duplex-mismatch sign. A port forced to 10/half while the PC is on auto can also just be slow, with clean counters, because it negotiated down. Write down which of the two you actually have.
-
-**4. If everyone is slow, check the trunk and the CPU before you replace cables.**
-
-```text
-show interfaces GigabitEthernet0/1
-show processes cpu
-show spanning-tree vlan 10
-```
-
-A trunk with climbing CRC is a bad cable or a mismatch on that link. CPU that stays near the top of the scale while users are idle, with input rates high on more than one port, is a loop. BPDU guard should have shut the offending access port. `show interfaces status err-disabled` finds it.
-
-`show spanning-tree vlan 10` should show the access port as forwarding. A port stuck blocking has no clean path.
-
-### Likely fix for a slow network
-
-| What you saw | What you change |
-| --- | --- |
-| Forced speed or duplex | `speed auto` and `duplex auto` on the access port, unless you have a written reason to force both ends to the same value. Forcing only one end is how mismatches happen |
-| err-disabled access port | Remove the loop, then `shutdown` and `no shutdown` |
-| Loss only beyond the gateway | Treat it as section 2. Do not reconfigure access ports |
-| Clean pings and one application is slow | Stop. That is the application or the server, not a new VLAN plan |
-
-In Packet Tracer a forced 10/half port may not produce CRC counters. If the counters stay at zero, write that. Do not invent error numbers.
-
-### Ticket notes for a slow network
-
-Write who is affected, the ping loss and the round trip to the gateway, the ping to `1.1.1.1`, and the duplex line from `show interfaces`. Attach the diagnostic script report if you ran it. Verification is the same 20 pings after the change.
+If everyone is slow: `show interfaces` on the uplink, `show processes cpu`, `show spanning-tree vlan 30`. A port stuck blocking, or err-disabled by BPDU guard, is the first place I look for a loop.
 
 ## 6. VPN will not connect
 
-The home PC cannot bring the tunnel up, or the tunnel is up and the office still does not answer. Those are different faults. The lab user is `vpnuser01`. The tunnel network is `10.200.0.0/24`. The server is UDP 1194 on the pfSense WAN.
+The tunnel is down, or the tunnel is up and the warehouse does not answer. Those are different.
 
-### Checks for the VPN
+Ping the WAN address the client is aimed at (`172.16.1.2` or the forwarded address). If that fails, fix the path before the VPN. On `lab-isp`, a failed ping to `1.1.1.1` is normal.
 
-**1. Can the client reach the firewall WAN at all?**
+WAN rule: UDP 1194 to the WAN address. The client remote port is 1194 UDP. A timeout or a TLS handshake failure is this step, not the password. `AUTH_FAILED` is the user `vpnuser01` or the certificate. I do not keep retyping a password, and I do not put it in the ticket.
 
-From the home PC, ping the WAN address you configured: `172.16.1.2` on the `lab-isp` network, or the forwarded address if you used NAT. If this ping fails, the VPN is not the problem yet. Fix the WAN mode, the cable, or the VirtualBox network. Remember that `lab-isp` has no internet. A failed ping to `1.1.1.1` from that home PC is expected and does not mean the VPN is down.
+When the client says connected: `ipconfig /all` and `route print -4`, or `ip route`. I want an address in `10.200.0.0/24` and routes to `10.20.20.0/24`, `10.20.30.0/24`, and `10.20.80.0/24`. Then ping `10.20.20.10`. pfSense Status, OpenVPN, should list the client.
 
-**2. Is UDP 1194 allowed, and is the client aimed at it?**
+No office route means the local-network list on the server. A route and a failed ping means the OpenVPN rules, or the core, or the server firewall. A pass-any left above the rejects hides the rejects. Do not add another pass-any to make the test pass.
 
-On pfSense, Firewall, Rules, WAN: one pass, UDP, port 1194, destination the WAN address. The OpenVPN service should be enabled on Status, OpenVPN.
+The home PC in this lab is `172.16.1.10`. It does not overlap `10.200.0.0/24` or `10.20.0.0/16`. A test PC that already has `10.20.30.x` will fight the office route.
 
-On the client, the remote host is `172.16.1.2` or `127.0.0.1`, port 1194, UDP. A client aimed at port 1195 or at TCP will sit there and time out. The firewall log will not show a successful OpenVPN line.
+## 7. Printer or label printer
 
-**3. Read the client error. Do not keep retyping the password.**
+Ping the printer by IP, then look up the name against `10.20.20.10`.
 
-| Client message | What you check |
+| Result | Next |
 | --- | --- |
-| Timeout, or TLS handshake failed | WAN reachability and UDP 1194. Not the password |
-| AUTH_FAILED | The username `vpnuser01` exists, the password matches, and the user has a certificate if the server is in remote-access mode with certificates. Reset it on the firewall if you must. Do not write the password in the ticket |
-| Certificate verify failed | The client profile is the one you exported for this firewall, and the clock on both sides is roughly right |
+| Name fails, IP works | Section 3 |
+| IP fails and the PC can ping its own gateway | VLAN, port, reservation, DAI binding |
+| The PC cannot ping its own gateway | Section 1 or 2 |
+| A guest cannot print | That is the design. Confirm the guest deny before opening it |
 
-**4. If the client says connected, stop treating it as "VPN is down."**
+`printer01` is VLAN 80 on sw-office Fa0/7, address `10.20.80.10`. Label printers are `10.20.80.20` and `10.20.80.21`. `show vlan brief` and `show mac address-table interface` should agree. A printer that landed in VLAN 30 with a VLAN 80 address will not answer.
 
-On the client:
+If ping works, test TCP 9100: `Test-NetConnection -ComputerName 10.20.80.10 -Port 9100` or `nc -vz 10.20.80.10 9100`. A closed port with a working ping is the printer service or the driver. Stop moving VLANs.
 
-```text
-ipconfig /all
-route print -4
-```
-
-```text
-ip -4 addr
-ip route
-```
-
-You want an address in `10.200.0.0/24` and a route to `10.10.10.0/24` (stage B) or to the server and printer subnets (stage C). Then ping `10.10.10.1`.
-
-pfSense Status, OpenVPN, should list the common name, the virtual address, and the real address of the home PC.
-
-| Connected, but ping fails | What you check |
-| --- | --- |
-| No office route on the client | The OpenVPN local-network box does not include that subnet, or the client did not pick it up. Disconnect, fix the server, export again or reconnect |
-| Route is present, ping fails | The OpenVPN firewall rules. A pass-any left above a reject, or no pass to net_staff. Also the stage C static route and the fact that R1 is up |
-| Ping of the gateway works, a name does not | DNS pushed to the client. Stage B is `10.10.10.1`. Stage C is `10.10.30.10`. Section 3 from the client |
-| One PC answers and another does not | That PC's firewall is dropping ping. Do not open the VPN rule to `any` for that |
-
-A tunnel network that overlaps the home LAN will also fail in a way that looks like "connected, cannot pass traffic." The lab home PC is `172.16.1.10` so it does not overlap `10.200.0.0/24` or `10.10.10.0/24`. If you test from a PC that already has `10.10.10.x`, change the test PC. Do not renumber the office to suit one home LAN.
-
-### Likely fix for the VPN
-
-Restore the one item the checks named: the WAN rule, the remote port, the user certificate, the local network list, or the OpenVPN pass rule. Delete a wizard "pass all" rule if it sits above your rejects. Then reconnect and ping `10.10.10.1`.
-
-### Ticket notes for the VPN
-
-Write the WAN mode, the remote host and port the client used, the client error or "connected," and whether an office route was present. Paste the OpenVPN status row. Do not paste the password or the certificate. Verification is a ping from the client to `10.10.10.1` after a fresh connect.
-
-## 7. Printer is unreachable
-
-Someone cannot print. First find out whether they cannot reach the printer at all, or the path is fine and the print job is the problem.
-
-### Checks for a printer
-
-**1. Ping the printer by IP, then by name.**
-
-From a staff PC:
-
-```text
-ping -n 4 10.10.40.10
-nslookup printer01.contoso.local 10.10.30.10
-```
-
-| Result | Next step |
-| --- | --- |
-| Name fails, IP works | Section 3. The printer is up |
-| IP fails from staff, and the staff PC can ping `10.10.10.1` | This section, checks 2 and 3 |
-| IP fails and the staff PC cannot ping its own gateway | Section 1 or 2. The printer is not the first fault |
-| A guest cannot print | That can be the design. Guests are not allowed to `10.10.40.0/24`. Confirm with the ACL counter before you "fix" it by opening the guest list |
-
-**2. VLAN, MAC, and address of the printer.**
-
-```text
-show vlan brief
-show mac address-table interface FastEthernet0/12
-show ip dhcp binding
-show ip arp 10.10.40.10
-```
-
-You want FastEthernet0/12 in VLAN 40, the printer MAC in VLAN 40, and `10.10.40.10` in the ARP table on the printers subinterface. A printer that got a staff address because the port was moved to VLAN 10 will not answer at `10.10.40.10`.
-
-**3. If ping works and the job does not, test the print port.**
-
-Windows:
-
-```text
-Test-NetConnection -ComputerName 10.10.40.10 -Port 9100
-```
-
-Linux, if `nc` is installed:
-
-```text
-nc -vz 10.10.40.10 9100
-```
-
-Port 9100 is RAW printing. 515 is LPR. 631 is IPP. A closed port with a working ping means the path is fine and the printer service or the driver is the fault. Say that in the ticket and stop reconfiguring VLANs.
-
-The printer ACL allows staff and servers only. A printer that cannot reach the internet is the lab rule, not a fault, unless you have decided to open it and written that down.
-
-### Likely fix for a printer
-
-Move the port back to VLAN 40, set the static address or fix the reservation MAC, or correct the A record if the name points at the wrong address. If ping and port 9100 both work, leave the network alone and look at the printer queue and the driver.
-
-### Ticket notes for a printer
-
-Write the ping by IP, the nslookup, the VLAN of the printer port, and, if you got that far, the port 9100 test. Verification from the user's PC is a ping of `10.10.40.10` and a one-page test print. Say which of those you actually did.
+Scanners may use 9100 to a label printer. They may not use the office printer VLAN for anything else. The ACL is that narrow on purpose.
 
 ## 8. One VLAN cannot reach another
 
-Staff cannot reach servers, or a user on the "wrong" network cannot reach anything internal. Both sides must be checked. Same-VLAN traffic does not use the router. If two staff PCs can ping each other and neither can ping `10.10.30.1`, the switch access ports are fine and the fault is the trunk, the router, or an ACL.
+Write down both addresses. If the source PC is in `10.20.60.0/24` and the user thinks they are staff, the port or the SSID is wrong. `show mac address-table address` and the interface config come before the ACL.
 
-### Checks for VLAN to VLAN
-
-**1. Write down both addresses and both gateways.**
-
-```text
-ipconfig /all
-```
-
-on the source PC. You want to know the source VLAN before you look at the router. A staff PC that has `10.10.20.x` is in the guest VLAN. That is a port VLAN problem, found with:
-
-```text
-show vlan brief
-show mac address-table address <mac from the PC>
-show running-config interface FastEthernet0/2
-```
-
-The MAC in VLAN 20 on FastEthernet0/2 means `switchport access vlan 20` is the cause. Put it back to VLAN 10 and renew. Do not start with the ACL.
-
-**2. From the source PC, ping its own gateway, then the other gateway, then the host.**
-
-Example, user01 trying to reach dns01:
-
-```text
-ping -n 4 10.10.10.1
-ping -n 4 10.10.30.1
-ping -n 4 10.10.30.10
-```
+From the source, ping its own gateway, then the other gateway, then the host. Example, user01 to file01: `10.20.30.1`, then `10.20.20.1`, then `10.20.20.11`.
 
 | Result | Meaning |
 | --- | --- |
-| Own gateway fails | Section 1. Not an inter-VLAN problem yet |
-| Own gateway works, other gateway fails | The router is not forwarding, the trunk dropped that VLAN, or an ACL denied it |
-| Other gateway works, the host fails | Routing works. The host is down, has the wrong mask or gateway, or is dropping ping |
+| Own gateway fails | Section 1 |
+| Own gateway works, other gateway fails | SVI, trunk, or an ACL |
+| Other gateway works, host fails | The host, its firewall, or its gateway |
 
-Linux can show the path the PC will use:
+Linux: `ip route get 10.20.20.11` should be `via 10.20.30.1`. If the PC thinks the server is on-link, the mask is too big.
 
-```text
-ip route get 10.10.30.10
-```
+On the core: `show ip interface brief`, `show ip route`, `show interfaces trunk`, `show access-lists OFFICE-IN`. Ping both hosts from the core. If the core can ping both and the PC cannot, the inbound ACL on the source VLAN is the place to look. A climbing deny counter during the test is the proof. A counter that stays at zero means the packet is not hitting that list.
 
-You want `via 10.10.10.1`. If it says the destination is on-link and it should not be, the mask on the PC is wrong (too big), and the PC is ARPing for a host that is not on its LAN.
+A guest failing to reach `file01` while they can ping `10.20.60.1` is the design, if `GUEST-IN` is the list that counts. I do not remove that deny to make the test "pass."
 
-**3. On the router.**
+`file01` must use gateway `10.20.20.1`. A server with a wrong gateway answers on its own subnet and goes nowhere else.
 
-```text
-show ip interface brief
-show ip route
-show interfaces trunk
-show access-lists STAFF-IN
-show access-lists GUEST-IN
-```
+## 9. Scanner cannot reach the warehouse app
 
-You want `GigabitEthernet0/0.10` and `.30` up/up, connected routes for both subnets, and VLAN 30 in the trunk allowed list. Then ping from the router:
+The app in this lab is `https://10.20.20.11/` (name `file01` only if the scanner is allowed DNS, which it is).
 
-```text
-ping 10.10.10.51
-ping 10.10.30.10
-```
+Ping `10.20.40.1` from the handheld or from a wired dock on VLAN 40. Then ping `10.20.20.11`. A ping to file01 may fail even when HTTPS works, if the server firewall drops ICMP and the ACL still permits TCP 443. Test 443.
 
-If the router can ping both and the PC cannot ping across, the ACL on the way in is the likely deny. `show access-lists` with a climbing match count on a deny line is the proof. If the counters stay at 0 during the test, the packet is not hitting that list. Check the VLAN again.
+The scanner SSID is `WH-SCAN`, VLAN 40. If the handheld got a `10.20.50.x` or `10.20.60.x` address, it is on the wrong SSID. Corporate Wi-Fi is not allowed to pretend to be a scanner, and guest is not allowed onto file01.
 
-A guest failing to reach `10.10.30.10` while they can ping `10.10.20.1` is the design, if the GUEST-IN deny is the line that counts. Do not remove that deny to make the test "pass."
+`SCANNERS-IN` permits DNS to the DC, TCP 443 to file01, and TCP 9100 to the printer subnet. A ping to `10.20.30.51` should fail. That is not a fault.
 
-**4. The return path.**
+If the handheld has no address, section 1, on VLAN 40, and check the AP trunk allows 40.
 
-A server with the wrong gateway answers ARP on its own subnet and goes nowhere else. dns01 must use `10.10.30.1`. If the router can ping the server and the server's gateway is wrong, you found it without another ACL change.
+## 10. Camera down, or a camera can reach the internet
 
-Windows firewall on the server is the other common return-path miss. If the router pings the server and a staff PC cannot, and the ACL counters do not move, check the server firewall before you open `permit ip any any` any wider than it already is.
+A camera should ping `10.20.70.1` and `10.20.20.13`, and should not ping `1.1.1.1`.
 
-### Likely fix for VLAN to VLAN
+If it cannot ping the gateway, check VLAN 70, the port, PoE (`show power inline` on a PoE image), and the DHCP binding. DAI drops a camera that was given a static address and never leased.
 
-| What you saw | What you change |
-| --- | --- |
-| PC is in the wrong VLAN | Fix `switchport access vlan`, then renew DHCP |
-| VLAN missing on the trunk | `switchport trunk allowed vlan add <vlan>` and confirm both ends. If `add` is rejected, set `switchport trunk allowed vlan 10,20,30,40,99,999` |
-| Subinterface shut or missing encapsulation | `no shutdown`, `encapsulation dot1Q <vlan>`, correct gateway IP |
-| ACL deny counter climbs during the test | Only if that deny is a mistake. Guest to servers is not a mistake in this lab. Staff to servers should be allowed by STAFF-IN. If staff is denied, look for an extra deny you added in a lab and remove that line |
-| Gateways ping, host does not | Host address, host gateway, host powered on, host firewall |
+If it can ping the NVR and can also ping `1.1.1.1`, the isolation is broken. `show access-lists CCTV-IN` should end in `deny ip any any`. On pfSense the camera subnet should be rejected, not passed. Fix the list that is actually permitting it. Do not "fix" a working isolation because a camera vendor app wants the cloud. That would be a change record, not a troubleshooting win.
 
-### Ticket notes for VLAN to VLAN
+## 11. Phone has no service
 
-Draw it in one line: source address, source gateway ping, other gateway ping, host ping. Paste `show interfaces trunk` if the VLAN was missing, or the ACL line with the match count if a deny fired. Verification is the same four pings, with the host ping succeeding for a flow the design allows.
+The phone is the voice VLAN on the same port as the PC. `show interfaces switchport` for that port should show access VLAN 30 and voice VLAN 90. The phone should have an address in `10.20.90.0/24`, gateway `10.20.90.1`.
+
+`pbx01` is optional. If that VM is shut, the phone can still get an address and still cannot register. That is a missing PBX, not a broken VLAN. Option 150 on the voice scope is `10.20.20.14` only when the PBX exists.
+
+The phone ACL does not permit the internet. A phone that cannot reach a cloud PBX is the lab rule.
+
+Port security max 3 covers the phone, the PC, and one spare. A fourth MAC is dropped. `show port-security interface` shows the sticky MACs.
+
+## 12. Cannot SSH to a switch
+
+From `user01`, failure is the design. From `admin01` at `10.20.30.10`, SSH to `10.20.10.11` or `10.20.10.1` should reach a prompt after the local user exists.
+
+If admin01 fails: confirm the source address is `10.20.30.10` and not a random DHCP address. `show ip access-lists MGMT-VTY` and `MGMT-IN`. The core's own SSH is on `10.20.10.1`, and `OFFICE-IN` permits that host into `10.20.10.0/24` before the management deny.
+
+`login local` with no local user fails closed. Create the user from the console. If `aaa new-model` was pasted from the optional file and RADIUS is dead, use the console. That file is not part of the base build for this reason.
 
 ## Command list
 
-Staff PC, Windows:
+Windows, on the PC that has the problem:
 
 ```text
 ipconfig /all
 ipconfig /release
 ipconfig /renew
 ipconfig /flushdns
-ping -n 4 10.10.10.1
-ping -n 20 10.10.10.1
+ping -n 4 10.20.30.1
+ping -n 20 10.20.30.1
 ping -n 4 1.1.1.1
 tracert -d 1.1.1.1
-nslookup printer01.contoso.local 10.10.30.10
+nslookup file01.corp.contoso.local 10.20.20.10
 arp -a
-arp -d
 route print -4
 Get-NetAdapter
-Test-NetConnection -ComputerName 10.10.40.10 -Port 9100
+Test-NetConnection -ComputerName 10.20.80.10 -Port 9100
 ```
 
-Staff PC, Linux:
+Linux:
 
 ```text
 ip -4 addr
 ip -4 route
-ip route get 10.10.30.10
+ip route get 10.20.20.11
 ip neigh
-ping -c 4 -W 2 10.10.10.1
+ping -c 4 -W 2 10.20.30.1
 traceroute -n -w 2 -m 10 1.1.1.1
-tracepath -n -m 10 1.1.1.1
-nslookup printer01.contoso.local 10.10.30.10
+nslookup file01.corp.contoso.local 10.20.20.10
 ```
 
 Switch:
@@ -773,27 +246,22 @@ show vlan brief
 show interfaces status
 show interfaces status err-disabled
 show interfaces trunk
-show interfaces FastEthernet0/2
+show etherchannel summary
 show mac address-table
-show mac address-table interface FastEthernet0/2
-show running-config interface FastEthernet0/2
-show spanning-tree vlan 10
-show cdp neighbors
-show port-security interface FastEthernet0/2
+show port-security
+show ip dhcp snooping
+show ip dhcp snooping binding
+show ip arp inspection
+show logging
 ```
 
-Router:
+Core:
 
 ```text
 show ip interface brief
 show ip route
 show ip arp
-show ip dhcp binding
-show ip dhcp pool
-show ip dhcp conflict
 show access-lists
-show logging
-ping 10.10.30.10
+show ip dhcp snooping
+ping 10.20.20.11
 ```
-
-The read-only script that gathers the PC half of this list is documented in [scripts/README.md](../scripts/README.md).

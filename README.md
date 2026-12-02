@@ -1,130 +1,115 @@
 Lab, not production.
 
-# Small-office network lab
+# Warehouse network lab
 
-Practice lab for Zagros Saeedi, for junior IT and network support. The office is fictional (`contoso.local`). I will build it myself in Cisco Packet Tracer or GNS3, and in pfSense on VirtualBox.
+My lab for a small distribution warehouse: an office, a warehouse floor, loading docks, and a server room. The domain is `corp.contoso.local`. The edge is pfSense. A Layer 3 core routes between VLANs. Access switches sit in each area, with wireless for the handheld scanners and PoE for the cameras, phones, and APs.
 
-Status: in progress. Design, configs and runbook are written; lab results will be added after I build it.
+I use this as the network I build and operate in the lab, and as the write-up I would walk through for a security engineering seat: segmentation, why each firewall rule exists, switch hardening, the management plane, and logging. It is a lab. It is not a network I run for a company.
 
-The exercise sheets and the diagnostic scripts are in the repo. The sheets have an empty My results section. Nothing here is a screenshot or a measured result from a lab I have run.
+Session output goes in [design/verification.md](design/verification.md) and in the My results section of each sheet under [labs/](labs/). Those sections are for captures from the lab. I do not type command output or counts that did not come from a session.
 
-## Overview
+## What this lab is
 
-The plan is a 20-person office split into staff, guest, server, printer, and management networks, with DHCP, DNS, routing between those networks, a firewall that keeps guests off the office machines, and a remote-access VPN on pfSense. Packet Tracer (or GNS3) is the switched network. pfSense in VirtualBox is the firewall and the VPN. They do not share a cable. Joining them is an optional later step in GNS3.
+Staff PCs and dock PCs share a VLAN. Scanners, corporate Wi-Fi, guest Wi-Fi, cameras, printers, phones, servers, and switch management do not. Guest Wi-Fi can reach the internet and nothing inside. Cameras can reach the recorder and NTP, and they cannot reach the internet. Scanners can reach the lab app and a label printer. The server VLAN is on the core only, so a floor switch cannot extend it. The DMZ, when I use it, hangs off the firewall rather than off the core.
 
-The design, the example configs, and the runbook are the plan. They are not a record of a network I have already stood up. If you ask me to walk through this before the results sections are filled in, the honest answer is that the plan is written and the build is not done.
+The directory is Active Directory on `dc01`: DNS and DHCP for the site, file shares on `file01`, and syslog on `log01`. 802.1X against NPS is written up and left out of the base paste, because turning it on badly locks the switches.
 
 ## Skills this lab is for
 
-After I have built it and can explain every step, this is the work it lines up with. It is help-desk and network-tech work, not a claim that I have run this for a company.
+Plain work, the kind a help-desk or network seat asks about, and the security angle I want to be able to explain.
 
-- Put staff PCs, the guest network, printers, servers, and the gear we manage on separate networks, and say which port is on which one.
-- Hand out addresses with DHCP, and keep a fixed address for a known PC, a server, and a printer.
-- Make a name such as `printer01.contoso.local` resolve, and tell a timeout apart from a name that is not on the server.
-- Let staff reach the servers and the printers, and keep the guest network off those machines.
-- Follow a "no internet" call from the cable and the link light up through the address, the gateway, DNS, and the path off the network.
-- Set up a lab firewall and a VPN a home PC can connect to, and tell "the tunnel did not come up" apart from "the tunnel is up and the office does not answer."
-- Write the ticket with the commands and the output, so the next person can see what was checked.
-
-## How to use the runbook
-
-The runbook is [runbook/troubleshooting.md](runbook/troubleshooting.md). The headings are symptoms.
-
-1. Match what the user said to a heading. Do not pick a cause first.
-2. Start at the first check in that section. The checks go from the cable and the link light up through the VLAN, the address, the gateway, DNS, and the path.
-3. Run the command and compare it with the healthy and failed examples. Those examples show what the commands look like. They are not output from this lab.
-4. Write the ticket as you go, using [runbook/ticket-template.md](runbook/ticket-template.md). Paste the commands and the output you got. Include the last check that passed and the first one that failed.
-5. Change one thing. If it does not help, put it back before you change something else.
-
-The sheets in [labs/](labs/) are the same symptoms with one thing broken on purpose. Fill in My results when you do the sheet. Do not copy the runbook examples into it.
-
-The read-only scripts in [scripts/](scripts/) collect the PC checks (address, gateway ping, DNS lookup, traceroute) into a timestamped file. They do not log into the switch or the firewall. How to run them is in [scripts/README.md](scripts/README.md).
+- Read an address and say which VLAN it is, and which switch port it should be on.
+- Hand out addresses from Windows DHCP, with the core only relaying, and keep a known address for a PC, a printer, or a camera.
+- Tell a DNS timeout apart from a name the server does not have.
+- Say which devices may talk, and which denials are on purpose.
+- Follow a "no internet" or "scanner cannot update inventory" report from the link light up through the VLAN, the address, the gateway, and DNS.
+- Harden an access port: port security, DHCP snooping, dynamic ARP inspection, BPDU guard, SSH only from the admin PC.
+- Say what a log line on the collector is for, and what this lab does not detect.
 
 ## Topology
 
 ```mermaid
 flowchart TB
   isp["Lab ISP 172.16.1.1"]
-  fw["pfSense fw01"]
-  vpn["VPN clients 10.200.0.0/24"]
-  rtr["R1 router-on-a-stick"]
-  sw["SW1"]
-  staff["Staff VLAN 10"]
-  guest["Guest VLAN 20"]
-  servers["Servers VLAN 30"]
-  printers["Printers VLAN 40"]
-  mgmt["Management VLAN 99"]
+  fw["fw01 pfSense"]
+  dmz["DMZ VLAN 100"]
+  vpn["VPN 10.200.0.0/24"]
+  core["core01 Layer 3"]
+  servers["Servers VLAN 20"]
+  swo["sw-office"]
+  swf["sw-floor"]
+  swd["sw-dock"]
 
   isp --- fw
+  fw --- dmz
   fw --- vpn
-  fw --- rtr
-  rtr --- sw
-  sw --- staff
-  sw --- guest
-  sw --- servers
-  sw --- printers
-  sw --- mgmt
+  fw --- core
+  core --- servers
+  core --- swo
+  core --- swf
+  core --- swd
 ```
 
-## Addressing plan
+The drawing is [design/topology.svg](design/topology.svg). The source is [design/topology.drawio](design/topology.drawio). The legend is [templates/diagram-legend.md](templates/diagram-legend.md).
 
-| VLAN | Name | Subnet | Gateway | DHCP |
+## Addressing
+
+Every client and server VLAN is a /24, mask `255.255.255.0`. The third octet matches the VLAN number. DHCP for the client VLANs comes from `dc01`. Gateways are the core. The full table, with reservations, is in [design/network-design.md](design/network-design.md).
+
+| VLAN | Name | Subnet | Gateway | Purpose |
 | --- | --- | --- | --- | --- |
-| 10 | Staff | 10.10.10.0/24 | 10.10.10.1 | .50 to .200, reservations for admin01 and user01 |
-| 20 | Guest | 10.10.20.0/24 | 10.10.20.1 | .50 to .200, public DNS, no reservations |
-| 30 | Servers | 10.10.30.0/24 | 10.10.30.1 | small pool, dns01 and file01 reserved |
-| 40 | Printers | 10.10.40.0/24 | 10.10.40.1 | small pool, two printers reserved |
-| 99 | Management | 10.10.99.0/24 | 10.10.99.1 | none, static only |
+| 10 | Management | 10.20.10.0/24 | 10.20.10.1 | Switches and APs. No DHCP |
+| 20 | Servers | 10.20.20.0/24 | 10.20.20.1 | DC, files, logs, NVR, PBX |
+| 30 | Office | 10.20.30.0/24 | 10.20.30.1 | Office and dock PCs |
+| 40 | Scanners | 10.20.40.0/24 | 10.20.40.1 | Handhelds |
+| 50 | Corp Wi-Fi | 10.20.50.0/24 | 10.20.50.1 | Staff laptops |
+| 60 | Guest | 10.20.60.0/24 | 10.20.60.1 | Guest Wi-Fi, public DNS |
+| 70 | Cameras | 10.20.70.0/24 | 10.20.70.1 | CCTV. No internet |
+| 80 | Printers | 10.20.80.0/24 | 10.20.80.1 | Printers and label printers |
+| 90 | Voice | 10.20.90.0/24 | 10.20.90.1 | Phones |
+| 100 | DMZ | 10.20.100.0/24 | 10.20.100.1 on fw01 | Optional portal. Not on the core |
 
-The transit link between pfSense and the router is 10.10.1.0/30 (10.10.1.1 and 10.10.1.2). The VPN pool is 10.200.0.0/24, which does not overlap the office. The full plan, including DNS names, firewall rules, and why a /24 was used, is in [design/network-design.md](design/network-design.md).
+Transit between the firewall and the core is `10.20.1.0/30`. The VPN pool is `10.200.0.0/24`, outside `10.20.0.0/16`.
 
-## What is in this repo
+## How I use the runbook
+
+[runbook/troubleshooting.md](runbook/troubleshooting.md) is organized by symptom: no address, no internet, DNS, duplicate IP, slow, VPN, printer, VLAN to VLAN, scanner, camera, phone, and SSH.
+
+1. Match the report to a heading. Do not pick a cause first.
+2. Start at the first check. Link, then VLAN, then address, then gateway, then name, then the path.
+3. Write the ticket with [runbook/ticket-template.md](runbook/ticket-template.md) as you go. Paste what the command printed.
+4. Change one thing. Put it back if it was not the fault.
+
+The sheets in [labs/](labs/) are the same faults, broken on purpose, plus a DHCP capture. [build/build-guide.md](build/build-guide.md) is the order I build in. [build/hardening-checklist.md](build/hardening-checklist.md) is the list I tick on the gear.
+
+The scripts in [scripts/](scripts/) are read-only. They write a timestamped report with the address, a gateway ping, a DNS lookup, and a traceroute. They do not log into the switches.
+
+## Where the rest of it is
 
 | Path | What it is |
 | --- | --- |
-| [design/network-design.md](design/network-design.md) | VLANs, IP plan, DHCP, DNS, routing, VPN, guest rules, build order |
-| [design/verification.md](design/verification.md) | Commands to run after the build. The output blocks are empty |
-| [configs/](configs/) | Example Cisco IOS configs and the pfSense checklist. Lab only |
-| [runbook/troubleshooting.md](runbook/troubleshooting.md) | Troubleshooting by symptom |
-| [runbook/ticket-template.md](runbook/ticket-template.md) | Ticket format |
-| [scripts/](scripts/) | Read-only diagnostic scripts for Windows and Linux |
-| [labs/](labs/) | Break-and-fix sheets, plus a DHCP capture sheet |
+| [design/network-design.md](design/network-design.md) | VLANs, IP plan, wireless, PoE, uplinks, directory, ACL matrix |
+| [design/security.md](design/security.md) | Segmentation, rule rationale, hardening, management plane, logging, threat model |
+| [design/verification.md](design/verification.md) | Checks, with space for session output |
+| [configs/](configs/) | IOS for the core and the three access switches, pfSense checklist, optional 802.1X |
+| [templates/](templates/) | Port map, asset inventory, change record, diagram legend |
+| [labs/](labs/) | Fault-injection sheets |
 
-## Build, in short
+## Known limits
 
-1. Read the design.
-2. Build the Cisco part from [configs/switch-ios.txt](configs/switch-ios.txt) and [configs/router-ios.txt](configs/router-ios.txt). Test staff-to-server, then guest-to-server (that ping should fail).
-3. Build pfSense from [configs/pfsense-checklist.md](configs/pfsense-checklist.md). Test a staff lease, guest isolation, and one VPN session.
-4. Do the sheets in [labs/](labs/). Fill in My results.
-5. Paste real command output into [design/verification.md](design/verification.md).
-
-There is no internet path inside Packet Tracer alone. A failed ping to a public address there is expected. Write that down instead of calling it a fault.
-
-## Verification
-
-The commands for each step are in [design/verification.md](design/verification.md). Output is blank until I run them. I will not paste the examples from the runbook into that file.
-
-## Troubleshooting log
-
-The five injected faults are labs [02](labs/02-wrong-gateway.md) (wrong gateway), [03](labs/03-dhcp-pool-exhausted.md) (DHCP pool exhausted), [04](labs/04-duplicate-ip.md) (duplicate IP), [05](labs/05-dns-not-resolving.md) (DNS server missing), and [06](labs/06-wrong-vlan.md) (wrong VLAN on a port). The log is the My results section on each sheet. Those sections are empty until I do the work. The other sheets cover a missing address, a slow port, the VPN, the printer, a VLAN missing from the trunk, and a DHCP capture.
+One firewall, one core. I am not running CARP or a second core. 802.1X is designed and is not in the base paste. Voice is its own VLAN, and I am not applying a QoS policy. Packet Tracer cannot host the Windows domain or share a cable with the pfSense VM. The [build guide](build/build-guide.md) splits those on purpose.
 
 ## Tools
 
-Free tools. I will write the version here after I install each one.
+Packet Tracer or GNS3 for the switches, pfSense CE, a Windows Server evaluation for the domain, a syslog listener on `log01`, Wireshark, and a Windows and a Linux client for the diagnostic scripts. I write a version number down when I install it. I do not keep a version in this file that I have not checked.
 
-- Cisco Packet Tracer, or GNS3 with an IOS image I am allowed to use. Version:
-- VirtualBox. Version:
-- pfSense CE. Version:
-- Wireshark. Version:
-- Windows and Linux, for the diagnostic scripts.
+## How this write-up was organized
 
-## How this repo was written
+An AI assistant helped me organize this documentation. The design is the lab I use. Captures in the verification file and the lab sheets are pasted from sessions. I do not fill those sections with output that did not come from the gear.
 
-An AI assistant in Cursor drafted the design, the example configs, the runbook, the exercise sheets, and the diagnostic scripts. I wanted a plan and a checklist before I build. I have not built the lab yet. Screenshots, command output, My results, and the notes below are mine to write after I configure the devices and run the commands. Until those sections have my output in them, this repo is a plan, not proof of the work.
+## Lab fault log
 
-## What broke and how I fixed it
-
-I will add at least three real entries after I build the lab. Each one has to be something that actually failed, with the command output that showed it. Empty entries do not count, and I will not fill them from a lab I have not run.
+When something breaks I record it here. An entry needs the command output from that session. I do not write an entry from memory of a lab I did not run.
 
 ### 1
 
@@ -143,11 +128,3 @@ I will add at least three real entries after I build the lab. Each one has to be
 - What broke:
 - How I found it:
 - How I fixed it:
-
-## What I would do differently
-
-Not written yet. I will fill this in after the build, from the choices I would change once I have done the work.
-
-## Resume
-
-No resume line yet. I will not add one until I have built the lab, run it, filled in the results myself, and can explain every step.

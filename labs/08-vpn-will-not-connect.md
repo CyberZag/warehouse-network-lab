@@ -2,48 +2,32 @@ Lab, not production.
 
 # Lab 08. VPN will not connect
 
-Tool: pfSense, after a VPN client has connected once. If you have never had a successful connection, finish the checklist first. Breaking a VPN that has never worked does not teach the difference.
+Runbook section 6. Do this only after one successful connection. Breaking a VPN that has never worked does not teach the difference.
 
-Runbook: [VPN will not connect](../runbook/troubleshooting.md#6-vpn-will-not-connect).
+Write down the WAN mode and the remote host and port. Do not copy the password or the client profile into this sheet.
 
-## Save first
+Pick one.
 
-Write down the WAN mode (NAT, or internal network `lab-isp`), the remote host and port in the client, and that Status, OpenVPN, showed the client. Do not copy the password or the client profile into this file.
+A. Set the client remote port to 1195. Leave the firewall rule on 1194.
 
-## Break it
+B. Disable the WAN pass for UDP 1194. Leave the client on 1194.
 
-Pick one. Undo it before you try the other.
+The client should time out or fail the TLS handshake. It should not say the password was wrong. Ping of the firewall WAN address should still work.
 
-**A. Wrong port on the client.** Change the client remote port from 1194 to 1195. Leave the firewall alone. Try to connect.
-
-**B. WAN rule disabled.** On pfSense, Firewall, Rules, WAN, disable the pass for UDP 1194. Apply. The client stays on port 1194. Try to connect.
-
-## What you should see
-
-The client should sit until it times out, or report a TLS handshake failure. It should not say the password was rejected. Status, OpenVPN, should not show a new connected client. Ping of the WAN IP from the home PC should still work, which is how you know the PC and the firewall can see each other and the fault is the VPN port.
-
-If you used `lab-isp`, a failed ping to 1.1.1.1 is not part of this fault. That network has no internet.
-
-## Fix it
-
-Put the client port back to 1194 UDP, or re-enable the WAN rule and apply. Connect again. Confirm the status row and a ping from the client to 10.10.10.1 (stage B) or to the address you used the first time it worked.
+Put the port or the rule back. Connect. Ping `10.20.20.10` from the client.
 
 ## My results
 
-Date I did this:
+Date (UTC):
 
-Which break I used, A or B:
+Which break, A or B:
 
-What I changed to break it:
+What I changed:
 
-Commands I ran, in order:
+Commands and output:
 
-Output I actually got:
+Cause, in one sentence:
 
-Root cause, in one sentence:
+What I put back:
 
-What I changed to fix it:
-
-Verification command and output:
-
-What I would paste into the ticket:
+Verification:
